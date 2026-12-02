@@ -54,7 +54,8 @@ var REMINDER_SETTINGS = {
   // SendMails: a day after a batch's last email, its people (except unsubscribed and Purchased) are added to
   // this list. Connect with Bootcamp → Connect SendMails. "" = off.
   SENDMAILS_LIST: "TList",
-  SENDMAILS_URL: "https://app.sendmails.io/api/v1",  // WhatsApp reminders W1–W4 (emails.gs); needs the 4 approved templates
+  SENDMAILS_URL: "https://app.sendmails.io/api/v1",
+  SENDMAILS_NOT_BEFORE_HOUR: 6,   // never before 6 AM India time (a 4 AM export waits until 6 AM)  // WhatsApp reminders W1–W4 (emails.gs); needs the 4 approved templates
   KEEP_OLD_BATCH_DAYS: 7        // a batch's row is removed this many days after its Day 2 (all its emails are done)
 };
 
@@ -765,13 +766,21 @@ function exportHoursAfterDay2() {
   return last / 60 + 24;
 }
 
+/** When a batch goes to SendMails: its last email + 24 hours, but not before SENDMAILS_NOT_BEFORE_HOUR (India time). */
+function exportTime(b) {
+  var t = b.day2.getTime() + exportHoursAfterDay2() * 3600e3, tz = REMINDER_SETTINGS.TIME_ZONE;
+  var hour = +Utilities.formatDate(new Date(t), tz, "H") + Utilities.formatDate(new Date(t), tz, "m") / 60;
+  var min = REMINDER_SETTINGS.SENDMAILS_NOT_BEFORE_HOUR || 0;
+  return hour < min ? t + (min - hour) * 3600e3 : t;
+}
+
 /** Adds each finished batch's people to the SendMails list once (unsubscribed and Purchased left out). */
 function exportFinishedBatches(budget) {
   var list = REMINDER_SETTINGS.SENDMAILS_LIST, props = PropertiesService.getScriptProperties();
   if (!list) return;
-  var now = Date.now(), after = exportHoursAfterDay2() * 3600e3;
+  var now = Date.now();
   readBatches().forEach(function (b) {
-    if (!b.day2 || now < b.day2.getTime() + after) return;
+    if (!b.day2 || now < exportTime(b)) return;
     var key = "SENDMAILS|" + b.key + "|" + b.day1.getTime();
     if (props.getProperty(key)) return;
     if (!props.getProperty("SENDMAILS_TOKEN")) {                       // not connected: say so once per batch
