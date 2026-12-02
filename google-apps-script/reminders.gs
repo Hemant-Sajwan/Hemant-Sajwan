@@ -1081,16 +1081,38 @@ function refreshYellowRows(sh) {
   var tabs = sh ? [sh] : Object.keys(SETTINGS.TABS).map(function (k) {
     return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SETTINGS.TABS[k]);
   });
+  var batches = readBatches(), props = PropertiesService.getScriptProperties();
   tabs.forEach(function (t) {
     if (!t || t.getLastRow() < 2) return;
     var first = t.getRange(2, 1, t.getLastRow() - 1, 1).getValues();
     first.forEach(function (v, i) {
       var m = String(v[0]).match(/^Leads for (.+?\)):/);
       if (!m) return;
-      var text = yellowText(m[1], batchStats(t, m[1]));
-      if (text !== String(v[0])) t.getRange(i + 2, 1).setValue(text).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
+      var st = batchStats(t, m[1]), text = yellowText(m[1], st), colour = purchaseColour(m[1], st, batches);
+      var key = "YCOLOUR|" + normDates(m[1]);
+      if (text === String(v[0]) && (props.getProperty(key) || "") === colour) return;   // nothing changed
+      var cell = t.getRange(i + 2, 1);
+      var line = "No. of purchases: " + st.bought.n, at = text.indexOf(line);
+      if (colour && at >= 0) {
+        cell.setRichTextValue(SpreadsheetApp.newRichTextValue().setText(text)
+          .setTextStyle(at, at + line.length, SpreadsheetApp.newTextStyle().setForegroundColor(colour).build()).build());
+      } else cell.setValue(text);
+      cell.setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
+      props.setProperty(key, colour);
     });
   });
+}
+
+/**
+ * Colour of the "No. of purchases" line: blue once the batch has a purchase, red if it has none once the
+ * bootcamp is over (4 hours after Day 2 starts), and the normal colour ("") before that.
+ */
+var PURCHASE_BLUE = "#1565C0", PURCHASE_RED = "#D32F2F";
+function purchaseColour(dates, st, batches) {
+  if (st.bought.n > 0) return PURCHASE_BLUE;
+  var b = batches.filter(function (x) { return normDates(x.dates) === normDates(dates); })[0];
+  var over = !b || !b.day2 || Date.now() > b.day2.getTime() + 4 * 3600e3;   // no longer in Settings = long over
+  return over ? PURCHASE_RED : "";
 }
 
 /** Ticking or unticking Purchased / attendance updates the yellow row straight away. */
