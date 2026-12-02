@@ -155,8 +155,8 @@ new batch from the list (the next 4 weeks of both batches) and confirm. The scri
   WhatsApp confirmation with the new dates, and shows whether both went out.
 
 ## SendMails (a day after the last email)
-A day after a batch's last email (89 hours after Day 2 starts: evening batch Monday ~12:30 PM IST, morning batch
-Saturday ~4 AM IST), its people are added to the **TList** list in SendMails (`SENDMAILS_LIST` in `reminders.gs`)
+A day after a batch's last email (89 hours after Day 2 starts, but not before 6 AM IST: evening batch Monday
+~12:30 PM IST, morning batch Saturday 6 AM IST), its people are added to the **TList** list in SendMails (`SENDMAILS_LIST` in `reminders.gs`)
 with email and first name. Left out: people who unsubscribed and people ticked **Purchased**. Anyone already in
 TList is skipped; each person is marked **TL** in "Emails sent". You get a summary email.
 
