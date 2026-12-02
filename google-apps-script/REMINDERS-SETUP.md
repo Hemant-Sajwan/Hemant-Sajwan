@@ -90,6 +90,9 @@ the number of purchases and where from, the number of attendees at the sales pit
 spend. Ticking or unticking a box updates it within a second or two (the 15-minute check refreshes it too).
 Each email counts once. Paid buyers' Country is filled in from their phone code.
 
+The **No. of purchases** line shows which bootcamps made money: **blue** as soon as there's a purchase, **red** if
+there's none once the bootcamp is over (4 hours after Day 2 starts), normal colour before that.
+
 **Ticking Purchased also stops emails 17–20** (feedback request and the 3 sales emails) for that person;
 they still get email 16 (the replays). One tick covers all of a person's rows. Tick before the emails go out:
 email 17 goes 15 hours after Day 2 starts (morning batch: 2:00 AM IST the next day; evening: 10:30 AM),
