@@ -50,7 +50,11 @@ var REMINDER_SETTINGS = {
       { tz: "Asia/Riyadh", label: "Saudi Arabia" }
     ]
   },
-  SEND_WHATSAPP_REMINDERS: true,  // WhatsApp reminders W1–W4 (emails.gs); needs the 4 approved templates
+  SEND_WHATSAPP_REMINDERS: true,
+  // SendMails: a day after a batch's last email, its people (except unsubscribed and Purchased) are added to
+  // this list. Connect with Bootcamp → Connect SendMails. "" = off.
+  SENDMAILS_LIST: "TList",
+  SENDMAILS_URL: "https://app.sendmails.io/api/v1",  // WhatsApp reminders W1–W4 (emails.gs); needs the 4 approved templates
   KEEP_OLD_BATCH_DAYS: 7        // a batch's row is removed this many days after its Day 2 (all its emails are done)
 };
 
@@ -138,6 +142,7 @@ function runEmailSchedule() {
   try {
     addNextBatches();
     try { refreshAdSpend(); } catch (err) { console.error(err); }       // ad spend of switched batches (hourly until final)
+    try { exportFinishedBatches(budget); } catch (err) { console.error(err); }   // to SendMails, a day after the last email
     try { refreshYellowRows(); } catch (err) { console.error(err); }   // backup for the instant update when you tick a box
     var now = new Date();
     readBatches().forEach(function (b) {
@@ -751,11 +756,154 @@ function refreshAdSpend() {
   batches.forEach(function (b) { if (b !== latest[b.key]) updateAdSpend(b, false); });
 }
 
+// ===================== SendMails (a day after the last email) =====================
+
+/** Hours after Day 2 starts when a batch goes to SendMails: its last email + 24 hours. */
+function exportHoursAfterDay2() {
+  var last = 0;
+  EMAILS.forEach(function (e) { if (e.anchor === "day2") last = Math.max(last, e.minutes); });
+  return last / 60 + 24;
+}
+
+/** Adds each finished batch's people to the SendMails list once (unsubscribed and Purchased left out). */
+function exportFinishedBatches(budget) {
+  var list = REMINDER_SETTINGS.SENDMAILS_LIST, props = PropertiesService.getScriptProperties();
+  if (!list) return;
+  var now = Date.now(), after = exportHoursAfterDay2() * 3600e3;
+  readBatches().forEach(function (b) {
+    if (!b.day2 || now < b.day2.getTime() + after) return;
+    var key = "SENDMAILS|" + b.key + "|" + b.day1.getTime();
+    if (props.getProperty(key)) return;
+    if (!props.getProperty("SENDMAILS_TOKEN")) {                       // not connected: say so once per batch
+      props.setProperty(key, "not connected");
+      notifyAdmin("SendMails: " + b.key + " batch not added (not connected)",
+        "The " + b.dates + " batch is due to go to your " + list + " list, but SendMails isn't connected yet.\n" +
+        "Use Bootcamp → Connect SendMails in the sheet, then Bootcamp → Send a batch to SendMails to send this batch.");
+      return;
+    }
+    var res = sendBatchToSendMails(b, budget);
+    if (res.error) {                                                   // e.g. Meta-style outage: tell once, retry later
+      if (props.getProperty(key + "|ERR") !== res.error) {
+        props.setProperty(key + "|ERR", res.error);
+        notifyAdmin("SendMails: couldn't add the " + b.key + " batch", "Batch " + b.dates + ": " + res.error + "\nIt will try again at the next check.");
+      }
+      return;
+    }
+    if (!res.stoppedEarly) props.setProperty(key, String(now));
+    sendMailsSummary(b, res);
+  });
+}
+
+/** Adds the batch's people (except unsubscribed / Purchased / already done) to the list. */
+function sendBatchToSendMails(b, budget) {
+  var uid = sendMailsListUid();
+  if (uid.error) return uid;
+  var res = { added: [], already: [], failed: [], left: 0, stoppedEarly: false }, done = {};
+  batchRows(b).forEach(function (r) {
+    if (r.unsub || r.purchased) { res.left++; return; }
+    if (hasSent(r, "TL") || done[r.email]) { if (!hasSent(r, "TL")) addSentMark(r, "TL"); return; }
+    if (res.stoppedEarly || (budget && !budget())) { res.stoppedEarly = true; return; }
+    var out = sendMailsAdd(uid.uid, r.email, r.firstName);
+    done[r.email] = true;
+    if (out.ok) { res.added.push(r); addSentMark(r, "TL"); }
+    else if (out.already) { res.already.push(r); addSentMark(r, "TL"); }
+    else res.failed.push({ r: r, why: out.detail });
+  });
+  return res;
+}
+
+function sendMailsSummary(b, res) {
+  var list = REMINDER_SETTINGS.SENDMAILS_LIST;
+  var lines = ["Batch: " + b.key + " (" + b.dates + ")", "",
+    "Added to " + list + ": " + res.added.length, "Already in " + list + " (skipped): " + res.already.length,
+    "Left out (unsubscribed or Purchased): " + res.left];
+  res.added.forEach(function (r) { lines.push("  ✓ " + r.name + " <" + r.email + ">"); });
+  if (res.failed.length) {
+    lines.push("", "NOT added: " + res.failed.length);
+    res.failed.forEach(function (f) { lines.push("  ✗ " + f.r.name + " <" + f.r.email + ">: " + String(f.why).slice(0, 200)); });
+  }
+  if (res.stoppedEarly) lines.push("", "(More to go: the rest are added at the next check.)");
+  notifyAdmin("SendMails: " + res.added.length + " added to " + list + " (" + b.key + " batch)", lines.join("\n"));
+}
+
+/** The uid of SENDMAILS_LIST, looked up by name. */
+function sendMailsListUid() {
+  var res = sendMailsCall("get", "/lists");
+  if (!res.ok) return { error: "couldn't read your lists: " + res.detail };
+  var lists = Array.isArray(res.body) ? res.body : (res.body && (res.body.data || res.body.lists)) || [];
+  var want = String(REMINDER_SETTINGS.SENDMAILS_LIST).trim().toLowerCase();
+  var hit = lists.filter(function (l) { return String(l.name || "").trim().toLowerCase() === want; })[0];
+  return hit ? { uid: hit.uid, name: hit.name } : { error: "no list called \"" + REMINDER_SETTINGS.SENDMAILS_LIST + "\" in SendMails" };
+}
+
+/** Adds one subscriber; skips someone already in the list. */
+function sendMailsAdd(listUid, email, firstName) {
+  var found = sendMailsCall("get", "/subscribers/email/" + encodeURIComponent(email));
+  if (found.ok) {
+    var subs = Array.isArray(found.body) ? found.body : (found.body && (found.body.subscribers || found.body.data)) || [];
+    if (subs.some(function (s) { return s.list_uid === listUid || (s.mail_list && s.mail_list.uid === listUid); })) return { already: true };
+  }
+  var res = sendMailsCall("post", "/subscribers", { list_uid: listUid, EMAIL: email, FIRST_NAME: firstName || "" });
+  if (res.ok) return { ok: true };
+  if (/already|exist|taken|duplicate/i.test(res.detail)) return { already: true };
+  return { ok: false, detail: res.detail };
+}
+
+function sendMailsCall(method, path, params) {
+  var token = PropertiesService.getScriptProperties().getProperty("SENDMAILS_TOKEN");
+  if (!token) return { ok: false, detail: "not connected" };
+  var q = { api_token: token };
+  Object.keys(params || {}).forEach(function (k) { q[k] = params[k]; });
+  var qs = Object.keys(q).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(q[k]); }).join("&");
+  try {
+    var res = UrlFetchApp.fetch(REMINDER_SETTINGS.SENDMAILS_URL + path + (method === "get" ? "?" + qs : ""), {
+      method: method, muteHttpExceptions: true, payload: method === "get" ? undefined : qs,
+      contentType: method === "get" ? undefined : "application/x-www-form-urlencoded", headers: { Accept: "application/json" }
+    });
+    var text = res.getContentText(), body = null;
+    try { body = JSON.parse(text); } catch (e) {}
+    var code = res.getResponseCode();
+    var ok = code >= 200 && code < 300 && !(body && (body.status === 0 || body.status === "error"));
+    return { ok: ok, body: body, detail: ok ? "" : code + " " + String(body && (body.message || body.error) || text).slice(0, 300) +
+      (body && body.errors ? " " + JSON.stringify(body.errors).slice(0, 200) : "") };
+  } catch (err) { return { ok: false, detail: String(err) }; }
+}
+
+/** Bootcamp → Connect SendMails: saves the API token (Script Properties) and checks it can see the list. */
+function connectSendMails() {
+  var ui = SpreadsheetApp.getUi(), props = PropertiesService.getScriptProperties();
+  var t = ui.prompt("Connect SendMails", "Paste your SendMails API token (Campaign API page in SendMails):", ui.ButtonSet.OK_CANCEL);
+  if (t.getSelectedButton() !== ui.Button.OK || !t.getResponseText().trim()) return;
+  props.setProperty("SENDMAILS_TOKEN", t.getResponseText().trim());
+  var uid = sendMailsListUid();
+  if (uid.error) { ui.alert("Saved, but: " + uid.error + ".\n\nCheck the token and the list name (SENDMAILS_LIST in reminders.gs), then run this again."); return; }
+  ui.alert("Connected ✓\n\nFound your list \"" + uid.name + "\". Each batch's people are added to it a day after their last email.");
+}
+
+/** Bootcamp → Send a batch to SendMails: sends a batch from the Settings tab now (people already added are skipped). */
+function sendBatchToSendMailsNow() {
+  var ui = SpreadsheetApp.getUi(), batches = readBatches().filter(function (b) { return b.day1.getTime() < Date.now(); });
+  if (!batches.length) { ui.alert("No batch in the Settings tab has started yet."); return; }
+  var list = batches.map(function (b, i) { return (i + 1) + ")  " + b.key + ": " + b.dates; }).join("\n");
+  var ans = ui.prompt("Send a batch to SendMails", list + "\n\nType the number of the batch:", ui.ButtonSet.OK_CANCEL);
+  if (ans.getSelectedButton() !== ui.Button.OK) return;
+  var b = batches[+ans.getResponseText().trim() - 1];
+  if (!b) { ui.alert("That's not one of the numbers in the list. Nothing was sent."); return; }
+  var res = sendBatchToSendMails(b, null);
+  if (res.error) { ui.alert("Couldn't send: " + res.error); return; }
+  PropertiesService.getScriptProperties().setProperty("SENDMAILS|" + b.key + "|" + b.day1.getTime(), String(Date.now()));
+  sendMailsSummary(b, res);
+  ui.alert("Done: " + res.added.length + " added, " + res.already.length + " already in the list, " + res.left +
+    " left out (unsubscribed or Purchased)" + (res.failed.length ? ", " + res.failed.length + " failed (see the summary email)" : "") + ".");
+}
+
 /** Adds a "Bootcamp" menu to the sheet (runs by itself when the sheet is opened). */
 function onOpen() {
   SpreadsheetApp.getUi().createMenu("Bootcamp")
     .addItem("Move to another batch", "moveToAnotherBatch")
     .addItem("Connect Meta ads (token)", "connectMetaAds")
+    .addItem("Send a batch to SendMails", "sendBatchToSendMailsNow")
+    .addItem("Connect SendMails (API token)", "connectSendMails")
     .addToUi();
 }
 

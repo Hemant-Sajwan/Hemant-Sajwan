@@ -154,3 +154,13 @@ new batch from the list (the next 4 weeks of both batches) and confirm. The scri
 - sends a new confirmation email ("Your new bootcamp dates…", opening with "As requested, you've been moved…") and the
   WhatsApp confirmation with the new dates, and shows whether both went out.
 
+## SendMails (a day after the last email)
+A day after a batch's last email (89 hours after Day 2 starts: evening batch Monday ~12:30 PM IST, morning batch
+Saturday ~4 AM IST), its people are added to the **TList** list in SendMails (`SENDMAILS_LIST` in `reminders.gs`)
+with email and first name. Left out: people who unsubscribed and people ticked **Purchased**. Anyone already in
+TList is skipped; each person is marked **TL** in "Emails sent". You get a summary email.
+
+- **Bootcamp → Connect SendMails (API token):** paste the API token from SendMails (Campaign API). It checks it can see TList.
+- **Bootcamp → Send a batch to SendMails:** send a batch from the Settings tab now (e.g. one that finished before
+  SendMails was connected). People already added are skipped.
+
