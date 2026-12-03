@@ -93,10 +93,12 @@ Each email counts once. Paid buyers' Country is filled in from their phone code.
 The **No. of purchases** line shows which bootcamps made money: **blue** as soon as there's a purchase, **red** if
 there's none once the bootcamp is over (4 hours after Day 2 starts), normal colour before that.
 
-**Ticking Purchased also stops emails 17–20** (feedback request and the 3 sales emails) for that person;
-they still get email 16 (the replays). One tick covers all of a person's rows. Tick before the emails go out:
-email 17 goes 15 hours after Day 2 starts (morning batch: 2:00 AM IST the next day; evening: 10:30 AM),
-email 18 two hours later. A later tick still stops the emails that haven't gone yet.
+**Ticking Purchased stops every email still to come for that person**: emails 11 (Day 1 recap & replay) and
+16–20 (Day 2 replays, feedback request and the 3 sales emails). Buyers get the replays inside the program.
+One tick covers all of a person's rows. Emails that already went out before the tick are, of course, sent.
+Tick buyers soon after the Day 2 session: email 16 goes 4 hours after Day 2 starts (morning batch 3 PM IST,
+evening batch 11:30 PM IST).
+A later tick still stops the emails that haven't gone yet.
 The "Emails sent" column shows a skipped email as e.g. `17p`.
 
 **Ticked by mistake?** Just untick it. The tick is only looked at when an email is due, so unticking before then

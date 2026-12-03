@@ -8,7 +8,8 @@
  *   - A blank line starts a new paragraph.
  *   - Lines starting with "- " become a bullet list.
  *   - **text** is bold.  [text](link) is a link, e.g. [Book a call]({booking_link})
- *   - notIfPurchased: true = not sent to people whose "Purchased" box is ticked (emails 17–20).
+ *   - notIfPurchased: true = not sent to people whose "Purchased" box is ticked (emails 11 and 16–20:
+ *     everything after the sessions; buyers get the content inside the program).
  *   - {first_name} {dates} {time} {join_link} {replay_link_day1} {replay_link_day2} {booking_link}
  *     are filled in for each person (dates, time and links come from the Settings tab).
  *   - Promotional emails (promo: true) get an "unsubscribe" line automatically, and are
@@ -285,7 +286,7 @@ See you there,
 Hemant`
   },
   {
-    id: 11, anchor: "day1", minutes: 4 * 60, needs: ["replay_link_day1"],
+    id: 11, anchor: "day1", minutes: 4 * 60, needs: ["replay_link_day1"], notIfPurchased: true,
     subject: "Day 1 Recap, Homework & What’s Next in CISSP Bootcamp",
     body: `Hi {first_name},
 
@@ -457,7 +458,7 @@ See you there,
 Hemant`
   },
   {
-    id: 16, anchor: "day2", minutes: 4 * 60, needs: ["replay_link_day1", "replay_link_day2"],
+    id: 16, anchor: "day2", minutes: 4 * 60, needs: ["replay_link_day1", "replay_link_day2"], notIfPurchased: true,
     subject: "CISSP Bootcamp Day 2: Replay + What’s Next",
     body: `Hi {first_name},
 
