@@ -108,6 +108,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 .pay-opt em { font-style: normal; display: block; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
 .pay-opt strong { display: block; font-family: var(--head); font-size: 1.05rem; color: var(--blue-darker); margin: 2px 0; }
 .pay-opt span { display: block; font-size: .92rem; }
+.pay-opt.is-picked { border: 2px solid var(--blue); background: #F1F5FC; padding: 13.5px 15.5px; }
+.pay-opt.is-picked em::after { content: " · your choice"; color: var(--blue); }
 .pay-opt .pay-go { display: inline-block; margin-top: 8px; font-weight: 700; color: var(--blue); }
 .pv-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 99; background: #b00020; color: #fff; text-align: center; font: 600 13px/1.4 system-ui, sans-serif; padding: 5px; }
 @media (max-width: 720px) {
@@ -181,7 +183,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     <p class="pv-meta"><span>🖥️ Online (English)</span><span>🗓️ 2 sessions · 2 hours each day</span></p>
   </div>
   <div class="pv-action"><a class="cta" data-register href="https://pages.razorpay.com/cisspaccelerator">Register Now for <span class="price">INR <s>2999</s> 97</span></a>
-    <p class="cta-meta">Pick a batch, then pay on the next step</p>
+    <p class="cta-meta">Secure payment via Razorpay</p>
   </div>
 
     </div>
@@ -677,8 +679,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 </div>
 
 <script src="bootcamp.js"></script>
-<dialog class="pay-choose" id="pay-choose"><div class="reg-step"><button class="reg-close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button><h2>Choose your batch</h2><a class="pay-opt" href="#" onclick="return false"><em>Next batch</em><strong>21st &amp; 22nd Dec 2026 <span class="nowrap">(Mon–Tue)</span></strong><span><span class="nowrap">7:30 PM IST (India)</span></span><span class="pay-go">Continue to payment (INR 97) →</span></a><a class="pay-opt" href="#" onclick="return false"><em>Weekend batch</em><strong>26th &amp; 27th Dec 2026 <span class="nowrap">(Sat–Sun)</span></strong><span><span class="nowrap">12 PM IST (India)</span></span><span class="pay-go">Continue to payment (INR 97) →</span></a><p class="reg-sub" style="margin:4px 0 0">Each button goes to its own Razorpay payment page (₹97).</p></div></dialog>
-<script>document.addEventListener("click",function(e){var r=e.target.closest("[data-register]");if(!r)return;e.preventDefault();e.stopPropagation();document.getElementById("pay-choose").showModal();},true);</script>
+<dialog class="pay-choose" id="pay-choose"><div class="reg-step"><button class="reg-close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">×</button><h2>Choose your batch</h2><a class="pay-opt" data-opt="0" href="#"><em>Next batch</em><strong>21st &amp; 22nd Dec 2026 <span class="nowrap">(Mon–Tue)</span></strong><span><span class="nowrap">7:30 PM IST (India)</span></span><span class="pay-go">Continue to payment (INR 97) →</span></a><a class="pay-opt" data-opt="1" href="#"><em>Weekend batch</em><strong>26th &amp; 27th Dec 2026 <span class="nowrap">(Sat–Sun)</span></strong><span><span class="nowrap">12 PM IST (India)</span></span><span class="pay-go">Continue to payment (INR 97) →</span></a></div></dialog>
+<script>(function(){var names=["21st & 22nd Dec","26th & 27th Dec"];function picked(){var c=document.querySelectorAll(".batch-card");for(var i=0;i<c.length;i++)if(c[i].getAttribute("aria-pressed")==="true")return i;return 0}function pay(i){alert("PREVIEW: this would open the Razorpay payment page for the "+["Next","Weekend"][i]+" batch ("+names[i]+").")}var main=document.querySelector(".pv-action [data-register]");function label(){main.innerHTML="Register for "+names[picked()]+" – <span class=\"price\"><s>INR 2999</s> INR 97</span>"}document.querySelectorAll(".batch-card").forEach(function(c){c.addEventListener("click",function(){setTimeout(label,0)})});document.addEventListener("click",function(e){var o=e.target.closest(".pay-opt");if(o){e.preventDefault();pay(+o.getAttribute("data-opt"));return}var r=e.target.closest("[data-register]");if(!r)return;e.preventDefault();e.stopPropagation();if(r===main){pay(picked());return}document.querySelectorAll(".pay-opt").forEach(function(x,i){x.classList.toggle("is-picked",i===picked())});document.getElementById("pay-choose").showModal()},true);label()})();</script>
 
 <script>
 /* PREVIEW ONLY: choosing a batch */
