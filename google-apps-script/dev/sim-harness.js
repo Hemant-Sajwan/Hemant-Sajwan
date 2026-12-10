@@ -34,7 +34,7 @@ function formatDate(d,tz,f){const p=tzParts(d,tz),h=+p.hour,m=+p.minute;const of
 function parseDate(s){let m=s.match(/^(\d\d?)\/(\d\d?)\/(\d{4}) (\d\d?):(\d\d)$/);if(m)return new FDate(Date.UTC(+m[3],m[2]-1,+m[1],+m[4],+m[5])-5.5*3600e3);m=s.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/);if(m)return new FDate(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])-5.5*3600e3);throw new Error('unparseable')}
 const empty=x=>x===undefined||x==='';
 function mk(name){const sh={name,grid:[],cf:[],val:{},
- getName(){return this.name},setName(n){this.name=n},
+ getName(){return this.name},setName(n){delete sheets[this.name];this.name=n;sheets[n]=this},
  appendRow(r){const n=this.getLastRow();this.grid.splice(n,0,r.slice())},
  getLastColumn(){return Math.max(0,...this.grid.map(r=>{let n=r.length;while(n>0&&empty(r[n-1]))n--;return n}))},
  getMaxRows(){return Math.max(1000,this.grid.length)},
@@ -55,7 +55,7 @@ function mk(name){const sh={name,grid:[],cf:[],val:{},
    clearDataValidations(){return R},setNumberFormat(){return R},setFontWeight(){return R},setBackground(){return R},setFontColor(){return R},setNote(){return R},setWrapStrategy(){return R},setRichTextValue(rt){(s.grid[r-1]=s.grid[r-1]||[])[c-1]=rt.text;(s.rich=s.rich||{})[r]=rt.styles;return R}};
   return R}};return sh}
 const sheets={};let tz='Etc/GMT';let ACTIVE=null,ACTIVEROW=0;
-const ss={getSheetByName:n=>sheets[n],insertSheet:n=>(sheets[n]=mk(n)),getSpreadsheetTimeZone:()=>tz,setSpreadsheetTimeZone:t=>{tz=t},getActiveSheet:()=>ACTIVE,getActiveRange:()=>({getRow:()=>ACTIVEROW})};
+const ss={getSheetByName:n=>sheets[n],deleteSheet:sh=>{delete sheets[sh.name]},insertSheet:n=>(sheets[n]=mk(n)),getSpreadsheetTimeZone:()=>tz,setSpreadsheetTimeZone:t=>{tz=t},getActiveSheet:()=>ACTIVE,getActiveRange:()=>({getRow:()=>ACTIVEROW})};
 const props={};const P={getKeys:()=>Object.keys(props),getProperty:k=>props[k]??null,setProperty:(k,v)=>{props[k]=String(v)},deleteProperty:k=>{delete props[k]}};
 let triggers=[];const mails=[],ALERTS=[],FETCH=[];let ANSWERS=[];let FETCH_HANDLER=()=>({code:200,body:'{}'});let BUSY=false,UHELD=false;
 const UI={ButtonSet:{OK_CANCEL:1,YES_NO:2,OK:3},Button:{OK:'ok',CANCEL:'c',YES:'yes',NO:'no'},
