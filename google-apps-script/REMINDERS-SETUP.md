@@ -34,9 +34,10 @@ The project now has **three** script files:
 | Time (shown in emails) | `7:30 PM IST (India) / 6 PM GST (UAE)` |
 | Day 1 starts | type `28/10/2026 19:30` (India time). It shows as *28 Oct 2026, 19:30* |
 | Day 2 starts | `29/10/2026 19:30` |
-| Join link | the webinar link |
+| Join link | the webinar link (Day 1; also Day 2 if the next column is empty) |
 | Day 1 replay link | add after the Day 1 session |
 | Day 2 replay link | add after the Day 2 session |
+| Day 2 join link | the Day 2 webinar link, when Day 2 is a separate webinar (EasyWebinar). Day 2 emails 12–15 and WhatsApp W3–W4 use it |
 
 ## Each week: the dates change by themselves
 **8 hours before Day 1** of a batch (morning: Monday 3:00 AM IST, evening: Wednesday 11:30 AM IST):

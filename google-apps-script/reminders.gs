@@ -66,7 +66,7 @@ function scheduleItems() {
 function label(e) { return (e.whatsapp ? "WhatsApp " : "Email ") + e.id; }
 
 var SETTINGS_HEADINGS = ["Batch", "Registrations tab", "Dates (exactly as on the page)", "Time (shown in emails)",
-  "Day 1 starts", "Day 2 starts", "Join link", "Day 1 replay link", "Day 2 replay link"];
+  "Day 1 starts", "Day 2 starts", "Join link", "Day 1 replay link", "Day 2 replay link", "Day 2 join link"];
 
 // ===================== one-time setup =====================
 
@@ -123,7 +123,7 @@ function previewAllEmails() {
   var b = readBatches()[0] || { key: "sample", dates: "28th & 29th Oct 2026 (Wed–Thu)", time: "7:30 PM IST (India)",
     join_link: "https://example.com/join", replay_link_day1: "https://example.com/replay-1", replay_link_day2: "https://example.com/replay-2" };
   EMAILS.forEach(function (e) {
-    var vars = varsFor(b, { firstName: "Hemant", email: REMINDER_SETTINGS.ADMIN_EMAIL });
+    var vars = varsFor(b, { firstName: "Hemant", email: REMINDER_SETTINGS.ADMIN_EMAIL }, e);
     var msg = buildEmail(e, vars);
     deliver(REMINDER_SETTINGS.ADMIN_EMAIL, "[Preview " + e.id + "] " + e.subject, msg.text, msg.html);
   });
@@ -281,7 +281,7 @@ function sendToPeople(b, e, people, budget) {
       continue;
     }
     try {
-      var msg = buildEmail(e, varsFor(b, r));
+      var msg = buildEmail(e, varsFor(b, r, e));
       deliver(r.email, e.subject, msg.text, msg.html);
       addSentMark(r, e.id);
       res.sent.push(r);
@@ -325,7 +325,7 @@ function sendWhatsAppToPeople(b, e, people, budget) {
     var r = people[i], digits = String(r.phone || "").replace(/\D/g, "");
     if (!digits || stopped[digits]) continue;                     // no number, or replied STOP
     if (done[digits]) { addSentMark(r, e.id); continue; }          // same person, second registration
-    var vars = varsFor(b, r), why = "";
+    var vars = varsFor(b, r, e), why = "";
     for (var j = 0; j < e.templates.length && !why; j++) {
       if (j) Utilities.sleep(1500);                                // keeps the messages in order
       var t = e.templates[j];
@@ -428,10 +428,11 @@ function notifyAdmin(subject, text) {
 
 // ===================== building an email =====================
 
-function varsFor(b, r) {
+function varsFor(b, r, e) {
+  var day2 = e && e.anchor === "day2" && b.join_link_day2;      // Day 2 reminders use the Day 2 join link when there is one
   return {
     first_name: r.firstName || r.name || "there", dates: b.dates, time: b.time,
-    join_link: b.join_link, replay_link_day1: b.replay_link_day1, replay_link_day2: b.replay_link_day2,
+    join_link: day2 ? b.join_link_day2 : b.join_link, replay_link_day1: b.replay_link_day1, replay_link_day2: b.replay_link_day2,
     booking_link: REMINDER_SETTINGS.BOOKING_LINK, email: r.email
   };
 }
@@ -531,14 +532,25 @@ function ensureSettingsTab() {
 function readBatches() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REMINDER_SETTINGS.SETTINGS_TAB);
   if (!sh || sh.getLastRow() < 2) return [];
+  addMissingSettingsHeadings(sh);
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, SETTINGS_HEADINGS.length).getValues();
   return vals.map(function (v) {
     return {
       key: String(v[0]).trim(), tab: String(v[1]).trim(), dates: String(v[2]).trim(), time: String(v[3]).trim(),
       day1: toDate(v[4]), day2: toDate(v[5]), join_link: String(v[6]).trim(),
-      replay_link_day1: String(v[7]).trim(), replay_link_day2: String(v[8]).trim()
+      replay_link_day1: String(v[7]).trim(), replay_link_day2: String(v[8]).trim(),
+      join_link_day2: String(v[9] == null ? "" : v[9]).trim()     // empty = Day 2 uses the Join link too
     };
   }).filter(function (b) { return b.key && b.tab && b.dates && b.day1; });
+}
+
+/** Adds headings added in later versions (e.g. "Day 2 join link") to an existing Settings tab. */
+function addMissingSettingsHeadings(sh) {
+  var n = SETTINGS_HEADINGS.length, row = sh.getRange(1, 1, 1, n).getValues()[0];
+  for (var c = 0; c < n; c++) {
+    if (String(row[c]).trim()) continue;
+    sh.getRange(1, c + 1).setValue(SETTINGS_HEADINGS[c]).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
+  }
 }
 
 /** The newest row of a batch (e.g. "evening"): the one new registrations belong to. */
@@ -577,13 +589,14 @@ function addNextBatchRows() {
     var dates = bootcampDates(day1, day2);
     var time = batchTimeText(b.key, day1) || b.time;
     var leads = writeLeadSummary(b);                              // the closing batch's lead count, before the switch
-    sh.appendRow([b.key, b.tab, dates, time, day1, day2, b.join_link, "", ""]);
+    sh.appendRow([b.key, b.tab, dates, time, day1, day2, b.join_link, "", "", b.join_link_day2 || ""]);
     sh.getRange(sh.getLastRow(), 5, 1, 2).setNumberFormat("dd mmm yyyy, hh:mm");
     latest[k] = { key: b.key, day1: day1 };
     notifyAdmin("Next " + b.key + " batch added: " + dates,
       (leads ? leads + "\n\n" : "") +
       "The " + b.key + " landing page now shows " + dates + " (" + time + "), and the Settings tab has a new row for it.\n\n" +
-      "The join link was copied from the previous batch (" + (b.join_link || "none") + "). If this batch has a different link, " +
+      "The join link" + (b.join_link_day2 ? "s were" : " was") + " copied from the previous batch (" + (b.join_link || "none") +
+      (b.join_link_day2 ? "; Day 2: " + b.join_link_day2 : "") + "). If this batch has a different link, " +
       "change it in the new row before " + fmt(new Date(day1.getTime() - 24 * 3600e3)) + ", when the first reminder with the link goes out.\n" +
       "Add the replay links to the new row after each session, as usual.\n\n" +
       "The previous batch (" + b.dates + ") keeps its own row until its emails are done, so put its replay links in that row.");
