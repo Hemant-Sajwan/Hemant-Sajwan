@@ -66,7 +66,14 @@ function scheduleItems() {
 function label(e) { return (e.whatsapp ? "WhatsApp " : "Email ") + e.id; }
 
 var SETTINGS_HEADINGS = ["Batch", "Registrations tab", "Dates (exactly as on the page)", "Time (shown in emails)",
-  "Day 1 starts", "Day 2 starts", "Join link", "Day 1 replay link", "Day 2 replay link", "Day 2 join link"];
+  "Day 1 starts", "Day 2 starts", "Day 1 join link", "Day 1 replay link", "Day 2 replay link", "Day 2 join link"];
+// The Settings columns are found by their heading, so they can be moved or (for the join link) renamed.
+// field: [heading, other accepted headings...]; a heading is matched ignoring case and anything in brackets.
+var SETTINGS_FIELDS = {
+  key: ["Batch"], tab: ["Registrations tab"], dates: ["Dates (exactly as on the page)"], time: ["Time (shown in emails)"],
+  day1: ["Day 1 starts"], day2: ["Day 2 starts"], join_link: ["Day 1 join link", "Join link"],
+  replay_link_day1: ["Day 1 replay link"], replay_link_day2: ["Day 2 replay link"], join_link_day2: ["Day 2 join link"]
+};
 
 // ===================== one-time setup =====================
 
@@ -532,25 +539,39 @@ function ensureSettingsTab() {
 function readBatches() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REMINDER_SETTINGS.SETTINGS_TAB);
   if (!sh || sh.getLastRow() < 2) return [];
-  addMissingSettingsHeadings(sh);
-  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, SETTINGS_HEADINGS.length).getValues();
+  var col = settingsColumns(sh);
+  var vals = sh.getRange(2, 1, sh.getLastRow() - 1, col.width).getValues();
   return vals.map(function (v) {
+    var get = function (f) { return col[f] == null ? "" : v[col[f]]; };
+    var text = function (f) { var x = get(f); return String(x == null ? "" : x).trim(); };
     return {
-      key: String(v[0]).trim(), tab: String(v[1]).trim(), dates: String(v[2]).trim(), time: String(v[3]).trim(),
-      day1: toDate(v[4]), day2: toDate(v[5]), join_link: String(v[6]).trim(),
-      replay_link_day1: String(v[7]).trim(), replay_link_day2: String(v[8]).trim(),
-      join_link_day2: String(v[9] == null ? "" : v[9]).trim()     // empty = Day 2 uses the Join link too
+      key: text("key"), tab: text("tab"), dates: text("dates"), time: text("time"),
+      day1: toDate(get("day1")), day2: toDate(get("day2")), join_link: text("join_link"),
+      replay_link_day1: text("replay_link_day1"), replay_link_day2: text("replay_link_day2"),
+      join_link_day2: text("join_link_day2")      // empty = Day 2 uses the Day 1 join link too
     };
   }).filter(function (b) { return b.key && b.tab && b.dates && b.day1; });
 }
 
-/** Adds headings added in later versions (e.g. "Day 2 join link") to an existing Settings tab. */
-function addMissingSettingsHeadings(sh) {
-  var n = SETTINGS_HEADINGS.length, row = sh.getRange(1, 1, 1, n).getValues()[0];
-  for (var c = 0; c < n; c++) {
-    if (String(row[c]).trim()) continue;
-    sh.getRange(1, c + 1).setValue(SETTINGS_HEADINGS[c]).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
-  }
+/**
+ * Where each Settings field is: { key: 0, tab: 1, ..., width: n } (0-based columns). A heading that's missing
+ * (e.g. "Day 2 join link" on a tab from an earlier version) is added in the first empty column on the right.
+ */
+function settingsColumns(sh) {
+  var norm = function (s) { return String(s).replace(/\(.*?\)/g, "").replace(/\s+/g, " ").trim().toLowerCase(); };
+  var width = Math.max(sh.getLastColumn(), 1), heads = sh.getRange(1, 1, 1, width).getValues()[0].map(norm);
+  var col = {};
+  Object.keys(SETTINGS_FIELDS).forEach(function (f) {
+    var names = SETTINGS_FIELDS[f].map(norm);
+    for (var c = 0; c < heads.length; c++) if (heads[c] && names.indexOf(heads[c]) >= 0) { col[f] = c; return; }
+    var free = heads.indexOf("");
+    if (free < 0) { free = heads.length; heads.push(""); }
+    heads[free] = names[0];
+    sh.getRange(1, free + 1).setValue(SETTINGS_FIELDS[f][0]).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
+    col[f] = free;
+  });
+  col.width = heads.length;
+  return col;
 }
 
 /** The newest row of a batch (e.g. "evening"): the one new registrations belong to. */
@@ -589,8 +610,14 @@ function addNextBatchRows() {
     var dates = bootcampDates(day1, day2);
     var time = batchTimeText(b.key, day1) || b.time;
     var leads = writeLeadSummary(b);                              // the closing batch's lead count, before the switch
-    sh.appendRow([b.key, b.tab, dates, time, day1, day2, b.join_link, "", "", b.join_link_day2 || ""]);
-    sh.getRange(sh.getLastRow(), 5, 1, 2).setNumberFormat("dd mmm yyyy, hh:mm");
+    var col = settingsColumns(sh), row = [];
+    for (var c = 0; c < col.width; c++) row.push("");
+    var put = { key: b.key, tab: b.tab, dates: dates, time: time, day1: day1, day2: day2,
+                join_link: b.join_link, join_link_day2: b.join_link_day2 || "" };   // replay links start empty
+    Object.keys(put).forEach(function (f) { row[col[f]] = put[f]; });
+    sh.appendRow(row);
+    sh.getRange(sh.getLastRow(), col.day1 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
+    sh.getRange(sh.getLastRow(), col.day2 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
     latest[k] = { key: b.key, day1: day1 };
     notifyAdmin("Next " + b.key + " batch added: " + dates,
       (leads ? leads + "\n\n" : "") +
@@ -608,11 +635,12 @@ function addNextBatchRows() {
   // tidy up: remove rows whose bootcamp ended more than KEEP_OLD_BATCH_DAYS ago (never the newest row of a batch)
   var last = sh.getLastRow();
   if (last < 2) return;
-  var vals = sh.getRange(2, 1, last - 1, SETTINGS_HEADINGS.length).getValues();
+  var sc = settingsColumns(sh);
+  var vals = sh.getRange(2, 1, last - 1, sc.width).getValues();
   for (var i = vals.length - 1; i >= 0; i--) {
-    var key = String(vals[i][0]).trim(), d1 = toDate(vals[i][4]), d2 = toDate(vals[i][5]);
+    var key = String(vals[i][sc.key]).trim(), d1 = toDate(vals[i][sc.day1]), d2 = toDate(vals[i][sc.day2]);
     var t = d1 && d1.getTime() > now ? batchTimeText(key, d1) : "";     // upcoming batches: keep the time text current
-    if (t && t !== String(vals[i][3]).trim()) sh.getRange(i + 2, 4).setValue(t);
+    if (t && t !== String(vals[i][sc.time]).trim()) sh.getRange(i + 2, sc.time + 1).setValue(t);
     if (!key || !d1 || !d2 || !latest[key] || d1.getTime() === latest[key].day1.getTime()) continue;
     if (now - d2.getTime() > REMINDER_SETTINGS.KEEP_OLD_BATCH_DAYS * 864e5) {
       sh.deleteRow(i + 2);

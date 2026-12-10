@@ -35,8 +35,8 @@ Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST)
 ## Google Sheet "CISSP Bootcamp Registrations" + Apps Script
 Three script files (Hemant pastes them; Apps Script file names in brackets):
 `google-apps-script/registrations.gs` (Code.gs), `reminders.gs` (reminders), `emails.gs` (emails).
-- **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, join link, replay links,
-  Day 2 join link: used by Day 2 emails 12–15 and W3–W4 when filled, else the Join link),
+- **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, Day 1 join link, Day 2 join link
+  (Day 2 emails 12–15 and W3–W4; empty = Day 1 link), replay links; columns found **by heading**, so they can be moved),
   `morning-bootcamp`, `evening-bootcamp`, `WhatsApp replies` (filled by Pabbly), `Monthly summary`.
   Tabs are found by **name** (order doesn't matter; don't rename).
 - **People belong to a batch by the exact "Bootcamp dates" text** in their row (matched against Settings).
