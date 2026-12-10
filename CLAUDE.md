@@ -35,7 +35,8 @@ Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST)
 ## Google Sheet "CISSP Bootcamp Registrations" + Apps Script
 Three script files (Hemant pastes them; Apps Script file names in brackets):
 `google-apps-script/registrations.gs` (Code.gs), `reminders.gs` (reminders), `emails.gs` (emails).
-- **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, join link, replay links),
+- **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, join link, replay links,
+  Day 2 join link: used by Day 2 emails 12–15 and W3–W4 when filled, else the Join link),
   `morning-bootcamp`, `evening-bootcamp`, `WhatsApp replies` (filled by Pabbly), `Monthly summary`.
   Tabs are found by **name** (order doesn't matter; don't rename).
 - **People belong to a batch by the exact "Bootcamp dates" text** in their row (matched against Settings).
@@ -105,9 +106,16 @@ which page); other buttons open a small chooser with the current choice highligh
 (rename `morning-bootcamp` → `morning-mon-tue`, `evening-bootcamp` → `evening-wed-thu`; new `morning-wed-thu`,
 `evening-mon-tue`, `weekend-sat-sun`). Emails 3–5 stay as they are. Ad spend per batch: each region's spend shared
 across its batches by lead count. Approved preview (commit 742bd81): `preview/fve|fvm|paid/index.html`.
-Webinar platform: Demio until ~15 Dec, then **EasyWebinar** (pending: whether each attendee registers on the
-platform to get a personal link, and whether it has an API / Pabbly integration). Each batch type needs its own
-webinar session and link (Settings row).
+Webinar platform: Demio until ~15 Dec, then **EasyWebinar** (Pro plan). Six recurring Simulive webinars, IST,
+each starting 10 min early on purpose ("starting soon" screen; emails 6–9 and 12–15 explain the earlier time):
+(Day 1)(E) Mon+Wed 7:20 PM, (Day 2)(E) Tue+Thu 7:20 PM, (Day 1)(M) Mon+Wed 10:50 AM, (Day 2)(M) Tue+Thu 10:50 AM,
+(Day 1)(A) Sat 11:50 AM, (Day 2)(A) Sun 11:50 AM. First EasyWebinar batch: evening Wed 16–Thu 17 Dec. One **common
+link** per webinar (name + email, straight in; EasyWebinar's own emails off). Attendance later via **Zapier** events
+(Webinar Attended, Left Early, Clicked Offer, Missed Offer) → web app; API only on the Scale plan (not worth it).
+**Paid flow (agreed):** our page collects name/email/phone + batch first (row "Awaiting payment"), then opens that
+batch's Razorpay page pre-filled (`?name=&email=&phone=`; phone only pre-fills 10-digit Indian numbers, a `+` code
+leaves it empty); Pabbly's payment is matched by email (then phone). Razorpay sends no page ID. Weekend Razorpay page:
+`pages.razorpay.com/cisspaccelerator-we`.
 
 ## Open items
 - Follow-up WhatsApp the day after Day 2 (waiting on wording; keep it Utility: about the session, offers only in replies).
