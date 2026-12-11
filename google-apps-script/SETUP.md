@@ -22,7 +22,7 @@ About 10 minutes. You only do this once. Nothing here affects Pabbly or your exi
    - Click **Review permissions** and choose your Google account.
    - Google lists what the script may do (manage this spreadsheet, send email as you). That's expected.
    - You'll see **"Google hasn't verified this app"**. This is normal for your own private script. Click **Advanced → Go to Bootcamp registrations (unsafe)** → **Allow**.
-4. Check your spreadsheet: two tabs, **morning-bootcamp** (Mon–Tue) and **evening-bootcamp** (Wed–Thu), with blue headings should appear.
+4. Check your spreadsheet: five tabs with blue headings should appear: **morning-mon-tue**, **morning-wed-thu**, **evening-mon-tue**, **evening-wed-thu** and **weekend-sat-sun**.
 5. Check your inbox: you should receive a sample confirmation email.
 
 ## 4. Publish it as a web app

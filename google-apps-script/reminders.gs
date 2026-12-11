@@ -5,7 +5,7 @@
  * (Files "+" → Script → name it "reminders"). The wording of the emails is in emails.gs.
  *
  * How it works
- *   - Each batch (morning / evening) has ONE row in the "Settings" tab: the dates as shown on the
+ *   - Each batch (5 a week, see BATCH_TYPES) has ONE row in the "Settings" tab: the dates as shown on the
  *     page, the time shown in emails, the exact Day 1 and Day 2 start, the join link and the replay links.
  *   - People belong to a batch when the "Bootcamp dates" in their row matches the Settings row.
  *   - Every email has a send time (see emails.gs). The script books an alarm for the next email that is
@@ -31,13 +31,13 @@ var REMINDER_SETTINGS = {
   // Next week's batch: this many hours before Day 1, a new row (same days and times, one week later) is
   // added to the Settings tab. The landing pages switch to the new dates at the same moment. 0 = off.
   NEXT_BATCH_HOURS_BEFORE: 8,
-  // Meta ad spend per bootcamp: a campaign counts toward a batch if its name contains one of these words
-  // (not case-sensitive). Spend that matches neither is listed in the weekly "Next … batch added" email.
+  // Meta ad spend: a campaign belongs to a region (morning page countries / evening page countries) if its name
+  // contains one of these words (not case-sensitive). Each region's spend is shared across the batches its leads
+  // chose, by number of leads. Spend that matches neither is listed in the weekly "Next … batch added" email.
   AD_CAMPAIGNS: { morning: ["NZ", "Australia", "Singapore", "Hong Kong", "Hongkong"], evening: ["UAE", "Saudi", "India", "QBOK"] },
-  // The "Time (shown in emails)" of a batch's upcoming rows, worked out for each Day 1 like on its landing page
-  // (daylight saving included). Same list and order as the page's BOOTCAMP block. A batch not listed keeps the
-  // time text you typed. abbr: [standard, daylight saving]; no abbr = none shown.
-  BATCH_ZONES: {
+  // The two regions and their time zones, the same list and order as on the landing pages (daylight saving
+  // worked out for each date). abbr: [standard, daylight saving]; no abbr = none shown.
+  REGION_ZONES: {
     morning: [
       { tz: "Pacific/Auckland", label: "New Zealand", abbr: ["NZST", "NZDT"] },
       { tz: "Australia/Sydney", label: "Australia", abbr: ["AEST", "AEDT"] },
@@ -49,6 +49,16 @@ var REMINDER_SETTINGS = {
       { tz: "Asia/Dubai", label: "UAE" },
       { tz: "Asia/Riyadh", label: "Saudi Arabia" }
     ]
+  },
+  // The 5 batches a week (the key is the "Batch" column of the Settings tab; tabs: SETTINGS.TABS in registrations.gs).
+  // region: whose times the emails show ("" = weekend: each person gets the times of the page they registered on).
+  // first: Day 1 of the batch's first week (India time); its Settings row is added by itself if it's missing.
+  BATCH_TYPES: {
+    morning:           { name: "Morning Mon–Tue", region: "morning" },
+    "morning-wed-thu": { name: "Morning Wed–Thu", region: "morning", first: "16/12/2026 11:00" },
+    "evening-mon-tue": { name: "Evening Mon–Tue", region: "evening", first: "21/12/2026 19:30" },
+    evening:           { name: "Evening Wed–Thu", region: "evening" },
+    weekend:           { name: "Weekend Sat–Sun", region: "",        first: "19/12/2026 12:00" }
   },
   SEND_WHATSAPP_REMINDERS: true,
   // SendMails: a day after a batch's last email, its people (except unsubscribed and Purchased) are added to
@@ -438,10 +448,20 @@ function notifyAdmin(subject, text) {
 function varsFor(b, r, e) {
   var day2 = e && e.anchor === "day2" && b.join_link_day2;      // Day 2 reminders use the Day 2 join link when there is one
   return {
-    first_name: r.firstName || r.name || "there", dates: b.dates, time: b.time,
+    first_name: r.firstName || r.name || "there", dates: b.dates, time: personTime(b, r),
     join_link: day2 ? b.join_link_day2 : b.join_link, replay_link_day1: b.replay_link_day1, replay_link_day2: b.replay_link_day2,
     booking_link: REMINDER_SETTINGS.BOOKING_LINK, email: r.email
   };
+}
+
+/**
+ * The time shown to this person: the batch's time, except in a batch shown on both regions' pages (the weekend),
+ * where each person gets the times of the page they registered on (worked out for this batch's Day 1).
+ */
+function personTime(b, r) {
+  var t = (REMINDER_SETTINGS.BATCH_TYPES || {})[b.key];
+  if (!t || t.region || !r || !r.time || !b.day1) return b.time;
+  return batchTimeText(b.key, b.day1, regionOfTime(r.time)) || b.time;
 }
 
 /** Turns the simple format used in emails.gs into an HTML email and a plain-text version. */
@@ -535,10 +555,62 @@ function ensureSettingsTab() {
   return sh;
 }
 
+/**
+ * The switch to 5 batches a week, done by itself once (the first time the script runs after pasting):
+ * renames the two old tabs (SETTINGS.OLD_TAB_NAMES; their rows don't change), points their Settings rows at
+ * the new names, creates the new tabs, and adds a Settings row for each batch in BATCH_TYPES that has none
+ * (its first week, or a later one if that has already started). Join links of new rows are left for you to add.
+ */
+function ensureFiveBatches() {
+  if (ensureFiveBatches.done) return;
+  ensureFiveBatches.done = true;
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty("FIVE_BATCHES_READY")) return;
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), renamed = [];
+  var old = SETTINGS.OLD_TAB_NAMES || {};
+  Object.keys(old).forEach(function (from) {
+    var t = ss.getSheetByName(from), clash = ss.getSheetByName(old[from]);
+    if (t && clash && clash.getLastRow() <= 1) { ss.deleteSheet(clash); clash = null; }   // an empty one made too early
+    if (t && !clash) { t.setName(old[from]); renamed.push(from + " → " + old[from]); }
+  });
+  var sh = ss.getSheetByName(REMINDER_SETTINGS.SETTINGS_TAB);
+  if (!sh) return;                                                     // set up later by setupReminders
+  var col = settingsColumns(sh), added = [];
+  var last = sh.getLastRow(), vals = last > 1 ? sh.getRange(2, 1, last - 1, col.width).getValues() : [], have = {};
+  vals.forEach(function (v, i) {
+    var key = String(v[col.key]).trim(), tab = String(v[col.tab]).trim();
+    if (key) have[key] = true;
+    if (old[tab]) sh.getRange(i + 2, col.tab + 1).setValue(old[tab]);
+  });
+  Object.keys(SETTINGS.TABS).forEach(function (k) { getTab(SETTINGS.TABS[k]); });     // creates the new tabs
+  var types = REMINDER_SETTINGS.BATCH_TYPES || {}, hours = REMINDER_SETTINGS.NEXT_BATCH_HOURS_BEFORE || 0;
+  Object.keys(types).forEach(function (k) {
+    if (have[k] || !types[k].first || !SETTINGS.TABS[k]) return;
+    var day1 = toDate(types[k].first);
+    if (!day1) return;
+    while (Date.now() >= day1.getTime() - hours * 3600e3) day1 = new Date(day1.getTime() + 7 * 864e5);
+    var day2 = new Date(day1.getTime() + 864e5), row = [];
+    for (var c = 0; c < col.width; c++) row.push("");
+    row[col.key] = k; row[col.tab] = SETTINGS.TABS[k]; row[col.dates] = bootcampDates(day1, day2);
+    row[col.time] = batchTimeText(k, day1); row[col.day1] = day1; row[col.day2] = day2;
+    sh.appendRow(row);
+    sh.getRange(sh.getLastRow(), col.day1 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
+    sh.getRange(sh.getLastRow(), col.day2 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
+    added.push(types[k].name + ": " + row[col.dates]);
+  });
+  props.setProperty("FIVE_BATCHES_READY", String(Date.now()));
+  notifyAdmin("5 batches a week: sheet ready",
+    (renamed.length ? "Tabs renamed: " + renamed.join(", ") + ".\n\n" : "") +
+    (added.length ? "New rows in the Settings tab:\n" + added.join("\n") + "\n\n" : "") +
+    "Add the Day 1 and Day 2 join links (EasyWebinar) to the new Settings rows before the day before each batch's Day 1, " +
+    "when the first reminder with the link goes out.");
+}
+
 /** Reads the Settings tab. Only rows with a Day 1 start count. */
 function readBatches() {
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(REMINDER_SETTINGS.SETTINGS_TAB);
   if (!sh || sh.getLastRow() < 2) return [];
+  ensureFiveBatches();
   var col = settingsColumns(sh);
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, col.width).getValues();
   return vals.map(function (v) {
@@ -619,9 +691,10 @@ function addNextBatchRows() {
     sh.getRange(sh.getLastRow(), col.day1 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
     sh.getRange(sh.getLastRow(), col.day2 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
     latest[k] = { key: b.key, day1: day1 };
-    notifyAdmin("Next " + b.key + " batch added: " + dates,
+    var bname = ((REMINDER_SETTINGS.BATCH_TYPES || {})[b.key] || {}).name || b.key;
+    notifyAdmin("Next " + bname + " batch added: " + dates,
       (leads ? leads + "\n\n" : "") +
-      "The " + b.key + " landing page now shows " + dates + " (" + time + "), and the Settings tab has a new row for it.\n\n" +
+      "The landing page now offers " + dates + " (" + time + ") for " + bname + ", and the Settings tab has a new row for it.\n\n" +
       "The join link" + (b.join_link_day2 ? "s were" : " was") + " copied from the previous batch (" + (b.join_link || "none") +
       (b.join_link_day2 ? "; Day 2: " + b.join_link_day2 : "") + "). If this batch has a different link, " +
       "change it in the new row before " + fmt(new Date(day1.getTime() - 24 * 3600e3)) + ", when the first reminder with the link goes out.\n" +
@@ -663,13 +736,13 @@ function writeLeadSummary(b) {
   if (!sh) return "";
   props.setProperty(done, "1");
   try { updateAdSpend(b, true); } catch (err) { console.error(err); }
-  var text = yellowText(b.dates, batchStats(sh, b.dates));
+  var text = yellowText(b.dates, batchStats(sh, b.dates), b.tab);
   var row = writeRow(sh, [text]);
   sh.getRange(row, 1, 1, Math.max(headings(sh).length, 1)).setFontWeight("bold").setBackground("#FFF2B3");
   sh.getRange(row, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);   // one item per line
   try { moveLaterRowsBelow(sh, row, b); } catch (err) { console.error(err); }   // people moved to a later batch
   prepareTrackingColumns(sh);
-  var ad = savedAdSpend(b.dates);
+  var ad = savedAdSpend(b.tab, b.dates);
   if (ad && ad.other) text += "\n\nAd spend not matched to a bootcamp (" + ad.since + " to " + ad.until + "): " +
     money(ad.other, ad.currency) + " – " + ad.otherNames.join(", ") + ". To count it, add a word from its name to AD_CAMPAIGNS in reminders.gs.";
   return text;
@@ -734,13 +807,13 @@ function batchStats(sh, dates) {
 }
 
 /** The yellow row's text, one item per line. */
-function yellowText(dates, st) {
+function yellowText(dates, st, tab) {
   var lines = ["Leads for " + dates + ": " + st.leads.n].concat(st.leads.list);
   lines.push("No. of purchases: " + st.bought.n);
   if (st.bought.n) lines.push("Purchases from: " + st.bought.list.join(", "));
   lines.push("No. of attendees at sales pitch: " + st.att.n);
   if (st.att.n) lines.push("Attendees from: " + st.att.list.join(", "));
-  var ad = savedAdSpend(dates);
+  var ad = batchAdSpend(tab, dates);
   if (ad) {
     lines.push("Ad spend" + (ad.since ? " " + shortRange(ad.since, ad.until) : "") + ": " + money(ad.spend, ad.currency) +
                (ad.final ? "" : " (so far)"));
@@ -762,30 +835,86 @@ function shortRange(since, until) {
   return from + "–" + (+b[2]) + " " + M[+b[1] - 1];
 }
 
-function savedAdSpend(dates) {
-  var v = PropertiesService.getScriptProperties().getProperty("ADSPEND|" + normDates(dates));
+function adSpendKey(tab, dates) {
+  var key = "";
+  Object.keys(SETTINGS.TABS).forEach(function (k) { if (SETTINGS.TABS[k] === tab) key = k; });
+  return "ADSPEND|" + key + "|" + normDates(dates);
+}
+
+/** What was read from Meta for this batch (or, for a batch from before 5 batches a week, its saved total). */
+function savedAdSpend(tab, dates) {
+  var props = PropertiesService.getScriptProperties();
+  var v = props.getProperty(adSpendKey(tab, dates)) || props.getProperty("ADSPEND|" + normDates(dates));
   return v ? JSON.parse(v) : null;
 }
 
-/** Reads the batch's ad spend from Meta (unless it's final, or was read in the last hour and `force` isn't set). */
+/**
+ * This batch's ad spend: each region's spend over the 7 days before its Day 1, times the share of that region's
+ * leads (registered in those 7 days, any batch) who chose this batch. { spend, currency, since, until, final, other }
+ */
+function batchAdSpend(tab, dates) {
+  var ad = savedAdSpend(tab, dates);
+  if (!ad || !ad.byRegion) return ad;                               // older batches: one total, as it was
+  var counts = regionLeadCounts(ad.since, ad.until), spend = 0, me = tab + "|" + normDates(dates);
+  Object.keys(ad.byRegion).forEach(function (reg) {
+    var c = counts[reg];
+    if (c && c.total) spend += ad.byRegion[reg] * (c.by[me] || 0) / c.total;
+  });
+  return { spend: spend, currency: ad.currency, since: ad.since, until: ad.until, final: ad.final, other: ad.other, otherNames: ad.otherNames };
+}
+
+/**
+ * Leads (each email once per batch, unfinished payments left out) registered from `since` to `until` (dates, India
+ * time, inclusive), per region: { morning: { total, by: { "tab|dates": n } }, evening: {...} }. A batch's region
+ * comes from BATCH_TYPES; weekend leads by the page they registered on.
+ */
+function regionLeadCounts(since, until) {
+  var memo = regionLeadCounts.memo || (regionLeadCounts.memo = {}), id = since + "|" + until;
+  if (memo[id] && Date.now() - memo[id].at < 60e3) return memo[id].counts;     // one read per run is enough
+  var tz = REMINDER_SETTINGS.TIME_ZONE;
+  var from = Utilities.parseDate(since + " 00:00", tz, "yyyy-MM-dd HH:mm").getTime();
+  var to = Utilities.parseDate(until + " 00:00", tz, "yyyy-MM-dd HH:mm").getTime() + 864e5;
+  var out = {}, seen = {}, ss = SpreadsheetApp.getActiveSpreadsheet(), types = REMINDER_SETTINGS.BATCH_TYPES || {};
+  Object.keys(SETTINGS.TABS).forEach(function (k) {
+    var sh = ss.getSheetByName(SETTINGS.TABS[k]);
+    if (!sh || sh.getLastRow() < 2) return;
+    var head = headings(sh), c = function (h) { return head.indexOf(h); };
+    var cd = c("Bootcamp dates"), ct = c("Timestamp"), ce = c("Email"), cs = c("Status"), cTime = c("Bootcamp time");
+    sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().forEach(function (v) {
+      var ts = v[ct] instanceof Date ? v[ct].getTime() : 0, email = String(v[ce]).trim().toLowerCase();
+      if (!ts || ts < from || ts >= to || !email || /payment pending/i.test(String(v[cs]))) return;
+      var me = sh.getName() + "|" + normDates(v[cd]);
+      if (seen[me + "|" + email]) return;
+      seen[me + "|" + email] = true;
+      var reg = (types[k] && types[k].region) || regionOfTime(cTime >= 0 ? v[cTime] : "");
+      if (reg === "india") reg = "evening";                                  // India Paid ads are evening-region ads
+      var o = out[reg] || (out[reg] = { total: 0, by: {} });
+      o.total++; o.by[me] = (o.by[me] || 0) + 1;
+    });
+  });
+  memo[id] = { at: Date.now(), counts: out };
+  return out;
+}
+
+/** Reads the batch's ad spend per region from Meta (unless it's final, or was read in the last hour and `force` isn't set). */
 function updateAdSpend(b, force) {
-  var props = PropertiesService.getScriptProperties(), key = "ADSPEND|" + normDates(b.dates);
-  var old = savedAdSpend(b.dates), now = Date.now();
+  var props = PropertiesService.getScriptProperties(), key = adSpendKey(b.tab, b.dates);
+  var oldV = props.getProperty(key), old = oldV ? JSON.parse(oldV) : null, now = Date.now();
   if (old && (old.final || (!force && now - old.at < 3600e3))) return old;
   var tz = REMINDER_SETTINGS.TIME_ZONE;
   var since = Utilities.formatDate(new Date(b.day1.getTime() - 7 * 864e5), tz, "yyyy-MM-dd");
   var until = Utilities.formatDate(new Date(b.day1.getTime() - 864e5), tz, "yyyy-MM-dd");
   var res = metaCampaignSpend(since, until);
   if (res.error) return old;                                       // not connected, or Meta failed: try again later
-  var words = (REMINDER_SETTINGS.AD_CAMPAIGNS || {})[b.key] || [], all = REMINDER_SETTINGS.AD_CAMPAIGNS || {};
+  var all = REMINDER_SETTINGS.AD_CAMPAIGNS || {};
   var has = function (name, list) { return list.some(function (w) { return name.toLowerCase().indexOf(String(w).toLowerCase()) !== -1; }); };
-  var out = { spend: 0, currency: res.currency, other: 0, otherNames: [], since: since, until: until, at: now,
+  var out = { byRegion: {}, currency: res.currency, other: 0, otherNames: [], since: since, until: until, at: now,
               final: now > b.day1.getTime() + 864e5 };
+  Object.keys(all).forEach(function (reg) { out.byRegion[reg] = 0; });
   res.campaigns.forEach(function (c) {
-    if (has(c.name, words)) out.spend += c.spend;
-    else if (!Object.keys(all).some(function (k) { return has(c.name, all[k]); }) && c.spend > 0) {
-      out.other += c.spend; out.otherNames.push(c.name);
-    }
+    var reg = Object.keys(all).filter(function (k) { return has(c.name, all[k]); })[0];
+    if (reg) out.byRegion[reg] += c.spend;
+    else if (c.spend > 0) { out.other += c.spend; out.otherNames.push(c.name); }
   });
   props.setProperty(key, JSON.stringify(out));
   return out;
@@ -958,8 +1087,8 @@ function onOpen() {
 }
 
 /**
- * Bootcamp → Move to another batch: click any cell in a person's row (morning or evening tab) first.
- * Lists the next 4 weeks of both batches; the person's row gets the new dates and time (and moves to the other
+ * Bootcamp → Move to another batch: click any cell in a person's row (in one of the batch tabs) first.
+ * Lists the next 3 weeks of every batch; the person's row gets the new dates and time (and moves to the other
  * tab if needed), "Emails sent" is reset to "1, 2" so they get the new batch's emails, Comments notes the move,
  * and a new confirmation email and WhatsApp go out with the new dates.
  */
@@ -968,7 +1097,7 @@ function moveToAnotherBatch() {
   var tabs = Object.keys(SETTINGS.TABS).map(function (k) { return SETTINGS.TABS[k]; });
   var row = ss.getActiveRange() ? ss.getActiveRange().getRow() : 0;
   if (tabs.indexOf(sh.getName()) === -1 || row < 2) {
-    ui.alert("Click a cell in the person's row in the " + tabs.join(" or ") + " tab first, then choose Bootcamp → Move to another batch.");
+    ui.alert("Click a cell in the person's row in one of the batch tabs (" + tabs.join(", ") + ") first, then choose Bootcamp → Move to another batch.");
     return;
   }
   var head = headings(sh), vals = sh.getRange(row, 1, 1, head.length).getValues()[0];
@@ -978,15 +1107,20 @@ function moveToAnotherBatch() {
 
   var options = upcomingBatches();
   if (!options.length) { ui.alert("No upcoming batches found in the Settings tab."); return; }
-  var list = options.map(function (o, i) { return (i + 1) + ")  " + (o.key === "morning" ? "Morning" : "Evening") + ": " + o.dates; }).join("\n");
+  var types = REMINDER_SETTINGS.BATCH_TYPES || {};
+  var list = options.map(function (o, i) { return (i + 1) + ")  " + ((types[o.key] || {}).name || o.key) + ": " + o.dates; }).join("\n");
   var ans = ui.prompt("Move " + name + " to another batch", "Now in: " + (from || "(no dates)") + "\n\n" + list +
     "\n\nType the number of the new batch:", ui.ButtonSet.OK_CANCEL);
   if (ans.getSelectedButton() !== ui.Button.OK) return;
   var pick = options[+ans.getResponseText().trim() - 1];
   if (!pick) { ui.alert("That's not one of the numbers in the list. Nothing was changed."); return; }
-  if (normDates(pick.dates) === normDates(from)) { ui.alert(name + " is already in that batch. Nothing was changed."); return; }
+  if (normDates(pick.dates) === normDates(from) && pick.tab === sh.getName()) { ui.alert(name + " is already in that batch. Nothing was changed."); return; }
+  // a batch shown on both regions' pages (weekend): the times of the region the person registered from
+  var srcKey = Object.keys(SETTINGS.TABS).filter(function (k) { return SETTINGS.TABS[k] === sh.getName(); })[0];
+  var region = (types[srcKey] && types[srcKey].region) || regionOfTime(get("Bootcamp time"));
+  if (types[pick.key] && !types[pick.key].region) pick.time = batchTimeText(pick.key, pick.day1, region) || pick.time;
   if (ui.alert("Move " + name + " (" + email + ")",
-      "From: " + (from || "(no dates)") + "\nTo: " + pick.dates + "\n\nThey'll get a new confirmation email and WhatsApp with the new dates.",
+      "From: " + (from || "(no dates)") + " (" + sh.getName() + ")\nTo: " + pick.dates + " (" + pick.tab + ")\n\nThey'll get a new confirmation email and WhatsApp with the new dates.",
       ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
 
   var lock = LockService.getUserLock();          // row writes only: the email run doesn't block this
@@ -1047,28 +1181,29 @@ function placeWithBatch(sh, record, dates, skipRow) {
   return at;
 }
 
-/** The next 4 weeks of each batch: rows already in the Settings tab, then the weeks after, worked out the same way. */
+/** The next 3 weeks of each batch: rows already in the Settings tab, then the weeks after, worked out the same way. */
 function upcomingBatches() {
   var now = Date.now(), latest = {}, out = [], seen = {};
   readBatches().forEach(function (b) {
     if (!latest[b.key] || b.day1 > latest[b.key].day1) latest[b.key] = b;
-    if (b.day1.getTime() > now && !seen[normDates(b.dates)]) {
-      seen[normDates(b.dates)] = true;
+    if (b.day1.getTime() > now && !seen[b.key + normDates(b.dates)]) {
+      seen[b.key + normDates(b.dates)] = true;
       out.push({ key: b.key, tab: b.tab, dates: b.dates, time: b.time, day1: b.day1 });
     }
   });
   Object.keys(latest).forEach(function (k) {
     var b = latest[k], gap = b.day2 ? b.day2.getTime() - b.day1.getTime() : 864e5;
-    for (var w = 1; out.filter(function (o) { return o.key === k; }).length < 4 && w < 10; w++) {
+    for (var w = 1; out.filter(function (o) { return o.key === k; }).length < 3 && w < 10; w++) {
       var d1 = new Date(b.day1.getTime() + w * 7 * 864e5);
       if (d1.getTime() <= now) continue;
       var dates = bootcampDates(d1, new Date(d1.getTime() + gap));
-      if (seen[normDates(dates)]) continue;
-      seen[normDates(dates)] = true;
+      if (seen[k + normDates(dates)]) continue;
+      seen[k + normDates(dates)] = true;
       out.push({ key: k, tab: b.tab, dates: dates, time: batchTimeText(k, d1) || b.time, day1: d1 });
     }
   });
-  return out.sort(function (a, b) { return a.key === b.key ? a.day1 - b.day1 : (a.key === "morning" ? -1 : 1); });
+  var order = Object.keys(REMINDER_SETTINGS.BATCH_TYPES || {});
+  return out.sort(function (a, b) { return a.key === b.key ? a.day1 - b.day1 : order.indexOf(a.key) - order.indexOf(b.key); });
 }
 
 /**
@@ -1129,8 +1264,8 @@ function refreshYellowRows(sh) {
     first.forEach(function (v, i) {
       var m = String(v[0]).match(/^Leads for (.+?\)):/);
       if (!m) return;
-      var st = batchStats(t, m[1]), text = yellowText(m[1], st), colour = purchaseColour(m[1], st, batches);
-      var key = "YCOLOUR|" + normDates(m[1]);
+      var st = batchStats(t, m[1]), text = yellowText(m[1], st, t.getName()), colour = purchaseColour(m[1], st, batches, t.getName());
+      var key = "YCOLOUR|" + t.getName() + "|" + normDates(m[1]);
       if (text === String(v[0]) && (props.getProperty(key) || "") === colour) return;   // nothing changed
       var cell = t.getRange(i + 2, 1);
       var line = "No. of purchases: " + st.bought.n, at = text.indexOf(line);
@@ -1149,9 +1284,9 @@ function refreshYellowRows(sh) {
  * bootcamp is over (4 hours after Day 2 starts), and the normal colour ("") before that.
  */
 var PURCHASE_BLUE = "#1565C0", PURCHASE_RED = "#D32F2F";
-function purchaseColour(dates, st, batches) {
+function purchaseColour(dates, st, batches, tab) {
   if (st.bought.n > 0) return PURCHASE_BLUE;
-  var b = batches.filter(function (x) { return normDates(x.dates) === normDates(dates); })[0];
+  var b = batches.filter(function (x) { return normDates(x.dates) === normDates(dates) && (!tab || x.tab === tab); })[0];
   var over = !b || !b.day2 || Date.now() > b.day2.getTime() + 4 * 3600e3;   // no longer in Settings = long over
   return over ? PURCHASE_RED : "";
 }
@@ -1334,9 +1469,30 @@ function countryFromPhone(phone) {
   return "Other";
 }
 
-/** "6:30 PM NZDT (New Zealand) / 4:30 PM AEDT (Australia) / …" for a batch listed in BATCH_ZONES ("" if not listed). */
-function batchTimeText(key, day1) {
-  var zones = (REMINDER_SETTINGS.BATCH_ZONES || {})[key];
+/** The time zones shown for a batch: its region's, or for the weekend the given region's (none given: both, India first). */
+function batchZones(key, region) {
+  var t = (REMINDER_SETTINGS.BATCH_TYPES || {})[key], z = REMINDER_SETTINGS.REGION_ZONES || {};
+  if (!t) return null;
+  var r = t.region || region;
+  if (r === "india") return (z.evening || []).filter(function (x) { return x.tz === "Asia/Kolkata"; });
+  if (r) return z[r] || null;
+  var out = (z.evening || []).slice();
+  (z.morning || []).slice().reverse().forEach(function (x) {
+    if (!out.some(function (y) { return y.tz === x.tz; })) out.push(x);
+  });
+  return out;                                   // India, UAE, Saudi, Singapore & HK, Australia, New Zealand
+}
+
+/** Which region's page a row came from: its time text names the morning countries, or else the evening ones. */
+function regionOfTime(timeText) {
+  var t = String(timeText || "");
+  if (/New Zealand|Australia|Singapore|Hong Kong/i.test(t)) return "morning";
+  return /\(India\)/.test(t) && !/UAE|Saudi/i.test(t) ? "india" : "evening";      // the paid page shows India only
+}
+
+/** "6:30 PM NZDT (New Zealand) / 4:30 PM AEDT (Australia) / …" for a batch in BATCH_TYPES ("" if not listed). */
+function batchTimeText(key, day1, region) {
+  var zones = batchZones(key, region);
   if (!zones || !day1) return "";
   return zones.map(function (z) {
     var off = function (d) {
@@ -1371,7 +1527,7 @@ function batchRows(b) {
   var col = function (h) { return head.indexOf(h); };
   var c = { dates: col("Bootcamp dates"), ts: col("Timestamp"), name: col("First name"), email: col("Email"),
             sent: col("Emails sent"), unsub: col("Unsubscribed"), status: col("Status"), bought: col("Purchased"),
-            phone: col("Phone") };
+            phone: col("Phone"), time: col("Bootcamp time") };
   var want = normDates(b.dates);
   var vals = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues();
   var out = [];
@@ -1383,6 +1539,7 @@ function batchRows(b) {
     var name = String(v[c.name]).trim();
     out.push({ sheet: sh, row: i + 2, sentCol: c.sent + 1, ts: v[c.ts] instanceof Date ? v[c.ts] : toDate(v[c.ts]),
                name: name, firstName: firstNameOf(name), email: email, phone: c.phone >= 0 ? String(v[c.phone]) : "",
+               time: c.time >= 0 ? String(v[c.time]).trim() : "",
                sent: sentText(c.sent >= 0 ? v[c.sent] : ""), unsub: c.unsub >= 0 && !!v[c.unsub],
                purchased: c.bought >= 0 && (v[c.bought] === true || /^(true|yes|y)$/i.test(String(v[c.bought]).trim())) });
   });

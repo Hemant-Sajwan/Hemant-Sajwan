@@ -49,7 +49,7 @@ The project now has **three** script files:
   Each email address counts once; unfinished payments aren't counted; paid buyers' country comes from their phone code.
 
 For the **morning** batch, the new row's **Time (shown in emails)** is worked out from its Day 1 for each country in
-`BATCH_ZONES` (top of `reminders.gs`), daylight saving included, the same way as on the `/fvm/` page:
+`REGION_ZONES` (top of `reminders.gs`), daylight saving included, the same way as on the `/fvm/` page:
 e.g. `6:30 PM NZDT (New Zealand) / 4:30 PM AEDT (Australia) / 1:30 PM (Singapore & Hong Kong) / 11 AM IST (India)`,
 which becomes NZST / AEST in April. The **evening** batch works the same way: `7:30 PM IST (India) / 6 PM (UAE) / 5 PM (Saudi Arabia)`.
 Upcoming rows are kept up to date.

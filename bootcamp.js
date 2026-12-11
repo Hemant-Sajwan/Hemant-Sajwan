@@ -1,29 +1,59 @@
 /* Shared script for the new bootcamp pages */
 
-// Bootcamp dates: worked out from window.BOOTCAMP.day1 (the top of each page). The page moves to the
-// next week's dates by itself, 8 hours before Day 1 starts. The Google Sheet script adds the next
-// week's row to the Settings tab at the same time, with the dates written the same way.
+// Bootcamp dates: worked out from window.BOOTCAMP (the top of each page). Each batch moves to the next week's
+// dates by itself, 8 hours before its Day 1 starts. The Google Sheet script adds the next week's row to the
+// Settings tab at the same time, with the dates written the same way.
+//
+// 5 batches a week: BOOTCAMP.slots = this page's weekday batches ({ batch, day1 }), BOOTCAMP.weekend = the
+// weekend batch. People choose between the next weekday batch (whichever starts first) and the weekend batch.
+// The chosen one fills BOOTCAMP.dates / times / batch, which the form sends. Older pages: BOOTCAMP.day1 only.
 var SWITCH_HOURS_BEFORE = 8;
+var IST_MS = 5.5 * 3600e3, DAY_MS = 864e5;
+function rollDay1(text) {                          // "2026-12-16 19:30" (India time) → the next start not yet switched
+  var m = String(text || "").match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/);
+  if (!m) return 0;
+  var day1 = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - IST_MS;
+  while (Date.now() >= day1 - SWITCH_HOURS_BEFORE * 3600e3) day1 += 7 * DAY_MS;
+  return day1;
+}
+var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function dayOf(d) {
+  var n = d.getUTCDate(), t = n % 10, teen = n > 10 && n < 14;
+  return n + (teen ? "th" : t === 1 ? "st" : t === 2 ? "nd" : t === 3 ? "rd" : "th");
+}
+function datesText(day1) {                         // e.g. "9th & 10th Nov 2026 (Mon–Tue)"
+  var d1 = new Date(day1 + IST_MS), d2 = new Date(day1 + DAY_MS + IST_MS);   // read in India time with getUTC…
+  var sameYear = d1.getUTCFullYear() === d2.getUTCFullYear();
+  var first = dayOf(d1) + (sameYear && d1.getUTCMonth() === d2.getUTCMonth() ? "" :
+    " " + MONTHS[d1.getUTCMonth()] + (sameYear ? "" : " " + d1.getUTCFullYear()));
+  return first + " & " + dayOf(d2) + " " + MONTHS[d2.getUTCMonth()] + " " + d2.getUTCFullYear() +
+    " (" + WEEKDAYS[d1.getUTCDay()] + "–" + WEEKDAYS[d2.getUTCDay()] + ")";
+}
 function bootcampDates() {
   var info = window.BOOTCAMP;
-  var m = info && String(info.day1 || "").match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)$/);
-  if (!m) return;                                  // no day1: the page shows info.dates as typed
-  var IST = 5.5 * 3600e3, DAY = 864e5;
-  var day1 = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - IST;
-  while (Date.now() >= day1 - SWITCH_HOURS_BEFORE * 3600e3) day1 += 7 * DAY;
-  var d1 = new Date(day1 + IST), d2 = new Date(day1 + DAY + IST);   // read in India time with getUTC…
-  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  var day = function (d) {
-    var n = d.getUTCDate(), t = n % 10, teen = n > 10 && n < 14;
-    return n + (teen ? "th" : t === 1 ? "st" : t === 2 ? "nd" : t === 3 ? "rd" : "th");
-  };
-  var sameYear = d1.getUTCFullYear() === d2.getUTCFullYear();
-  var first = day(d1) + (sameYear && d1.getUTCMonth() === d2.getUTCMonth() ? "" :
-    " " + MON[d1.getUTCMonth()] + (sameYear ? "" : " " + d1.getUTCFullYear()));
-  info.dates = first + " & " + day(d2) + " " + MON[d2.getUTCMonth()] + " " + d2.getUTCFullYear() +
-    " (" + WD[d1.getUTCDay()] + "–" + WD[d2.getUTCDay()] + ")";        // e.g. 9th & 10th Nov 2026 (Mon–Tue)
-  if (info.zones) info.times = info.zones.map(function (z) { return zoneTime(day1, z); });
+  if (!info) return;
+  var zones = info.zones || [];
+  if (info.slots) {
+    var next = info.slots.map(function (x) { return { batch: x.batch, day1: rollDay1(x.day1), kind: "next" }; })
+      .filter(function (x) { return x.day1; }).sort(function (a, b) { return a.day1 - b.day1; })[0];
+    var opts = next ? [next] : [];
+    var w = info.weekend && rollDay1(info.weekend.day1);
+    if (w) opts.push({ batch: info.weekend.batch, day1: w, kind: "weekend" });
+    opts.forEach(function (o) {
+      o.dates = datesText(o.day1);
+      o.times = zones.map(function (z) { return zoneTime(o.day1, z); });
+    });
+    info.options = opts;
+    info.choice = Math.max(0, Math.min(info.choice || 0, opts.length - 1));
+    var o = opts[info.choice];
+    if (o) { info.dates = o.dates; info.times = o.times; info.batch = o.batch; }
+    return;
+  }
+  var day1 = rollDay1(info.day1);
+  if (!day1) return;                               // no day1: the page shows info.dates as typed
+  info.dates = datesText(day1);
+  if (info.zones) info.times = zones.map(function (z) { return zoneTime(day1, z); });
 }
 
 // "6:30 PM NZDT (New Zealand)": the Day 1 start in a time zone, with daylight saving worked out for that date.
@@ -44,11 +74,80 @@ function zoneTime(ms, z) {
 }
 bootcampDates();
 
+// ---- the batch choice: cards under the video, the same choice at the top of the form, a summary in the bottom bar ----
+function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function nowrap(t) { return '<span class="nowrap">' + esc(t) + "</span>"; }
+function datesHtml(dates) {                        // keeps "(Mon–Tue)" together
+  var m = dates.match(/^(.*) (\(.*\))$/);
+  return m ? esc(m[1]) + " " + nowrap(m[2]) : esc(dates);
+}
+function istTime(day1) { return zoneTime(day1, { tz: "Asia/Kolkata", label: "", abbr: ["IST"] }).replace(/ \(\)$/, ""); }
+var BATCH_TAG = { next: "Next batch", weekend: "Weekend batch" };
+function chooseBatch(i) {
+  var info = window.BOOTCAMP;
+  if (!info || !info.options || !info.options[i]) return;
+  info.choice = i;
+  bootcampDates();
+  renderBatchChoice();
+  fillBootcamp();
+}
+function renderBatchChoice() {
+  var info = window.BOOTCAMP;
+  if (!info || !info.options) return;
+  var opts = info.options, zones = info.zones || [];
+  document.querySelectorAll("[data-batch-cards]").forEach(function (box) {
+    box.innerHTML = opts.map(function (o, i) {
+      var times = o.times.map(function (t) {
+        var m = t.match(/^(.*?) (\(.*\))$/);
+        return m ? "<b>" + esc(m[1]) + "</b> " + esc(m[2]) : esc(t);
+      }).join("<br />");
+      return '<button type="button" class="batch-card" data-choice="' + i + '" aria-pressed="' + (i === info.choice) + '">' +
+        '<span class="bc-tick" aria-hidden="true"></span><span class="bc-tag">' + BATCH_TAG[o.kind] + "</span>" +
+        '<span class="bc-dates">' + datesHtml(o.dates) + '</span><span class="bc-times">' + times + "</span></button>";
+    }).join("");
+  });
+  document.querySelectorAll("[data-batch-opts]").forEach(function (box) {
+    box.innerHTML = opts.map(function (o, i) {
+      var short = zones.map(function (z, j) {
+        if (z.short === "") return "";
+        var t = o.times[j].replace(/ \(.*\)$/, "").replace(/ [A-Z]{3,4}$/, "");      // "6:30 PM NZDT (New Zealand)" → "6:30 PM"
+        return nowrap(t + " " + (z.short || z.label));
+      }).filter(Boolean).join(" / ");
+      return '<label class="reg-opt"><input type="radio" name="batch_choice" value="' + i + '"' + (i === info.choice ? " checked" : "") +
+        " /><em>" + BATCH_TAG[o.kind] + "</em><strong>" + datesHtml(o.dates) + "</strong>" + short + "</label>";
+    }).join("");
+  });
+  document.querySelectorAll("[data-batch-summary]").forEach(function (box) {
+    box.innerHTML = opts.map(function (o) {
+      var d = o.dates.replace(/ \d{4} \(/, " (");                                   // "21st & 22nd Dec (Mon–Tue)"
+      return '<span class="sticky-line"><b>' + (o.kind === "weekend" ? "Weekend" : "Next") + ":</b> " + esc(d) + " · " + esc(istTime(o.day1)) + "</span>";
+    }).join("");
+  });
+}
+document.addEventListener("click", function (e) {
+  var card = e.target.closest && e.target.closest("[data-choice]");
+  if (card) chooseBatch(+card.getAttribute("data-choice"));
+});
+document.addEventListener("change", function (e) {
+  if (e.target && e.target.name === "batch_choice") chooseBatch(+e.target.value);
+});
+renderBatchChoice();
+
+// Paid page: the Razorpay page of the chosen batch (PAYMENT_URLS, else PAYMENT_URL), with the buyer's details
+// filled in. Razorpay only fills in a 10-digit Indian number (no country code); other numbers are typed there.
+function paymentLink(batch, name, email, dialCode, digits) {
+  var base = (window.PAYMENT_URLS || {})[batch] || window.PAYMENT_URL;
+  if (!base) return "";
+  var q = ["name=" + encodeURIComponent(name), "email=" + encodeURIComponent(email)];
+  if (String(dialCode) === "91" && /^\d{10}$/.test(digits || "")) q.push("phone=" + digits);
+  return base + (base.indexOf("?") === -1 ? "?" : "&") + q.join("&");
+}
+
 // Registration pop-up: every "Register Now" button opens the form
 (function () {
   var modal = document.getElementById("register-form");
   if (!modal) {
-    // pages without the pop-up (the paid page): buttons go straight to the payment link
+    // pages without the pop-up: buttons go straight to the payment link
     if (window.PAYMENT_URL) {
       document.querySelectorAll("[data-register]").forEach(function (el) { el.href = window.PAYMENT_URL; });
     }
@@ -181,10 +280,10 @@ bootcampDates();
     var data = new FormData(form);
     var name = form.elements.first_name.value.trim();
     var endpoint = window.FORM_ENDPOINT;
-    var payment = window.PAYMENT_URL;
+    var payment = paymentLink(info.batch, name, form.elements.email.value.trim(), country[2], phoneDigits());
 
     function done(testMode) {
-      if (payment) { window.location.href = payment; return; }   // paid page: go to payment
+      if (payment) { window.location.href = payment; return; }   // paid page: go to the chosen batch's payment page
       if (window.THANK_YOU_URL) {                                  // free page: go to the thank-you page
         window.location.href = window.THANK_YOU_URL + (testMode ? "?test=1" : "");
         return;
@@ -225,7 +324,7 @@ bootcampDates();
 })();
 
 // Fill in the bootcamp dates, time(s) and mode from window.BOOTCAMP (set at the top of each page)
-(function () {
+function fillBootcamp() {
   var info = window.BOOTCAMP;
   if (!info) return;
   document.querySelectorAll("[data-bootcamp]").forEach(function (el) {
@@ -241,7 +340,8 @@ bootcampDates();
     }
     el.textContent = value;
   });
-})();
+}
+fillBootcamp();
 
 // Keep the copyright year current
 var year = document.getElementById("year");
