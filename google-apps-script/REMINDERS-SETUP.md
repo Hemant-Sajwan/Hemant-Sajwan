@@ -35,14 +35,14 @@ The project now has **three** script files:
 | Day 1 starts | type `28/10/2026 19:30` (India time). It shows as *28 Oct 2026, 19:30* |
 | Day 2 starts | `29/10/2026 19:30` |
 | Day 1 join link (or "Join link") | the Day 1 webinar link (also used for Day 2 if the Day 2 join link is empty) |
-| Day 1 replay link | add after the Day 1 session |
-| Day 2 replay link | add after the Day 2 session |
+| Day 1 replay link | copied forward every week (EasyWebinar links stay the same); only needed once per batch type |
+| Day 2 replay link | copied forward every week, like the Day 1 replay link |
 | Day 2 join link | the Day 2 webinar link, when Day 2 is a separate webinar (EasyWebinar). Day 2 emails 12–15 and WhatsApp W3–W4 use it |
 
 ## Each week: the dates change by themselves
 **8 hours before Day 1** of a batch (morning: Monday 3:00 AM IST, evening: Wednesday 11:30 AM IST):
 - the landing pages switch to next week's dates (same days and times), and
-- the script adds a **new row** for next week's batch to the Settings tab: same time and join link, empty replay links.
+- the script adds a **new row** for next week's batch to the Settings tab: same time, join links and replay links.
   You get an email: **"Next … batch added"**.
 - just before that, a **highlighted row** is added at the bottom of the batch's registrations tab with its lead count
   per country (see below). The same text is in the email.

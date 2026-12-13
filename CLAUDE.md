@@ -61,7 +61,7 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
   same dates text, so per-batch property keys include the key/tab). Weekend times are per person: worked out from
   the region of their own "Bootcamp time" text (`personTime`; paid/India-only rows get India time only).
 - **Weekly switch** (`addNextBatches`), 8 h before Day 1: adds next week's Settings row (time text from `REGION_ZONES`,
-  join link copied), writes the closing batch's **yellow row**, moves later-batch rows below it, emails a notice.
+  join and replay links copied), writes the closing batch's **yellow row**, moves later-batch rows below it, emails a notice.
   Old Settings rows are removed 7 days after Day 2.
 - **Yellow row** (first cell, one item per line): leads + per country, purchases + where from, attendees at sales
   pitch + where from, ad spend (7 days before Day 1) + cost per lead. "No. of purchases" line is **blue** if any

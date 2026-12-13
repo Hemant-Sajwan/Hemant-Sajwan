@@ -654,7 +654,7 @@ function latestBatch(key) {
 
 /**
  * Next week's batch: 8 hours before a batch's Day 1 (NEXT_BATCH_HOURS_BEFORE), adds a row one week later
- * with the same time, join link and tab; the replay links start empty. The current batch keeps its own
+ * with the same time, join links, replay links and tab (EasyWebinar's links stay the same every week). The current batch keeps its own
  * row, so its people still get the rest of their emails. Rows are removed KEEP_OLD_BATCH_DAYS after Day 2.
  * Runs with every email check (every 15 minutes) and with every registration.
  */
@@ -685,8 +685,9 @@ function addNextBatchRows() {
     var col = settingsColumns(sh), row = [];
     for (var c = 0; c < col.width; c++) row.push("");
     var put = { key: b.key, tab: b.tab, dates: dates, time: time, day1: day1, day2: day2,
-                join_link: b.join_link, join_link_day2: b.join_link_day2 || "" };   // replay links start empty
-    Object.keys(put).forEach(function (f) { row[col[f]] = put[f]; });
+                join_link: b.join_link, join_link_day2: b.join_link_day2 || "",
+                replay_link_day1: b.replay_link_day1 || "", replay_link_day2: b.replay_link_day2 || "" };
+    Object.keys(put).forEach(function (f) { if (col[f] != null) row[col[f]] = put[f]; });
     sh.appendRow(row);
     sh.getRange(sh.getLastRow(), col.day1 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
     sh.getRange(sh.getLastRow(), col.day2 + 1).setNumberFormat("dd mmm yyyy, hh:mm");
@@ -698,8 +699,8 @@ function addNextBatchRows() {
       "The join link" + (b.join_link_day2 ? "s were" : " was") + " copied from the previous batch (" + (b.join_link || "none") +
       (b.join_link_day2 ? "; Day 2: " + b.join_link_day2 : "") + "). If this batch has a different link, " +
       "change it in the new row before " + fmt(new Date(day1.getTime() - 24 * 3600e3)) + ", when the first reminder with the link goes out.\n" +
-      "Add the replay links to the new row after each session, as usual.\n\n" +
-      "The previous batch (" + b.dates + ") keeps its own row until its emails are done, so put its replay links in that row.");
+      (b.replay_link_day1 || b.replay_link_day2 ? "The replay links were copied too." : "Add the replay links to the new row after each session.") +
+      "\n\nThe previous batch (" + b.dates + ") keeps its own row until its emails are done.");
   });
   // lead count for any earlier batch that doesn't have one yet (e.g. one that switched before this was added)
   readBatches().forEach(function (b) {
