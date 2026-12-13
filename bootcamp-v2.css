@@ -280,3 +280,38 @@
   .v2 .legal { padding: 48px 0 64px; }
 }
 
+
+/* ---- batch choice: next batch or weekend batch (cards under the video, choice in the form, bottom bar) ---- */
+.v2 .event-panel.batch-panel { grid-template-columns: 1fr; }
+.batch-choose { font-family: var(--head); color: var(--gold); font-weight: 700; letter-spacing: .12em; font-size: .85rem; text-transform: uppercase; margin: 0 0 10px; }
+.batch-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.batch-card { position: relative; display: block; width: 100%; text-align: left; cursor: pointer; font: inherit; color: #fff;
+  background: rgba(255,255,255,.04); border: 1.5px solid rgba(255,255,255,.22); border-radius: 6px; padding: 16px 18px 14px 18px; transition: border-color .15s, background .15s; }
+.batch-card:hover { border-color: rgba(255,212,1,.6); }
+.batch-card[aria-pressed="true"] { border: 2px solid var(--gold); background: rgba(255,212,1,.08); padding: 15.5px 17.5px 13.5px; }
+.batch-card .bc-tag { display: inline-block; font-family: var(--head); font-weight: 700; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 3px; background: rgba(255,255,255,.12); color: #fff; margin-bottom: 8px; }
+.batch-card[aria-pressed="true"] .bc-tag { background: var(--gold); color: var(--blue-darker); }
+.batch-card .bc-tick { position: absolute; top: 14px; right: 14px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); }
+.batch-card[aria-pressed="true"] .bc-tick { border-color: var(--gold); background: var(--gold) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%230B2551' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px no-repeat; }
+.batch-card .bc-dates { display: block; font-family: var(--head); font-weight: 800; font-size: 1.15rem; line-height: 1.3; margin-bottom: 6px; padding-right: 28px; }
+.batch-card .bc-times { display: block; font-size: .95rem; line-height: 1.55; color: rgba(255,255,255,.88); }
+.batch-card .bc-times b { color: #fff; font-weight: 600; }
+.batch-meta { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 14px 0 0; color: rgba(255,255,255,.8); font-size: .92rem; }
+.batch-action { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 18px; }
+.batch-action .cta { min-width: min(420px, 100%); text-align: center; }
+.reg-batch { margin: 0 0 16px; }
+.reg-batch > span { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 6px; color: var(--blue-darker); }
+.reg-batch-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.reg-opt { display: block; position: relative; cursor: pointer; border: 1.5px solid var(--line); border-radius: 6px; padding: 10px 12px 10px 36px; font-size: .88rem; line-height: 1.4; color: var(--ink); }
+.reg-opt input { position: absolute; left: 12px; top: 13px; accent-color: var(--blue); width: 16px; height: 16px; margin: 0; }
+.reg-opt:has(input:checked) { border: 2px solid var(--blue); background: #F1F5FC; padding: 9.5px 11.5px 9.5px 35.5px; }
+.reg-opt strong { display: block; font-family: var(--head); color: var(--blue-darker); font-size: .95rem; }
+.reg-opt em { font-style: normal; display: block; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+.sticky-text .sticky-line { display: block; font-size: .95rem; }
+.sticky-text .sticky-line b { color: var(--gold); font-weight: 700; }
+@media (max-width: 720px) {
+  .batch-cards, .reg-batch-opts { grid-template-columns: 1fr; }
+  .batch-card .bc-dates { font-size: 1.05rem; }
+  .sticky-text .sticky-line { font-size: .78rem; }
+}

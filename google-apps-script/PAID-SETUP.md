@@ -3,7 +3,9 @@
 When someone pays on the Razorpay page, Razorpay tells Pabbly straight away. Pabbly passes the
 buyer's name, email, phone and payment ID to the Google Sheet script, which:
 
-1. adds a row to the paid batch tab (the `PAID_BATCH_KEY` row of the Settings tab, now **evening**) with **Paid/Free? = PAID**,
+1. finds the buyer's **"Payment pending"** row (written when they filled in the form on the paid page and chose a
+   batch; matched by email, then phone, within 14 days) and marks it **Paid/Free? = PAID**. If there is no such row,
+   it books them into the next evening batch (Mon–Tue or Wed–Thu) and emails you so you can check,
 2. sends the confirmation email, and
 3. sends the WhatsApp confirmation.
 
@@ -38,5 +40,5 @@ so only your test payments use the new flow. **At launch:** delete that filter a
 whitelabel step, so buyers get one confirmation, not two.
 
 ## 3. Each week
-The paid batch's dates and time come from its newest row in the **Settings** tab, which is added
-automatically every week (see `REMINDERS-SETUP.md`).
+The buyer's batch is the one they chose on the paid page; its dates and time come from the **Settings** tab,
+whose rows are added automatically every week (see `REMINDERS-SETUP.md`).
