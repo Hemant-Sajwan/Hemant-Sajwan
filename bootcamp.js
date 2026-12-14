@@ -5,7 +5,8 @@
 // Settings tab at the same time, with the dates written the same way.
 //
 // 5 batches a week: BOOTCAMP.slots = this page's weekday batches ({ batch, day1 }), BOOTCAMP.weekend = the
-// weekend batch. People choose between the next weekday batch (whichever starts first) and the weekend batch.
+// weekend batch. People choose between the next weekday batch (whichever starts first) and the weekend batch;
+// the sooner of the two comes first ("Next batch") and is chosen unless the visitor picks the other.
 // The chosen one fills BOOTCAMP.dates / times / batch, which the form sends. Older pages: BOOTCAMP.day1 only.
 var SWITCH_HOURS_BEFORE = 8;
 var IST_MS = 5.5 * 3600e3, DAY_MS = 864e5;
@@ -35,7 +36,7 @@ function bootcampDates() {
   if (!info) return;
   var zones = info.zones || [];
   if (info.slots) {
-    var next = info.slots.map(function (x) { return { batch: x.batch, day1: rollDay1(x.day1), kind: "next" }; })
+    var next = info.slots.map(function (x) { return { batch: x.batch, day1: rollDay1(x.day1), kind: "weekday" }; })
       .filter(function (x) { return x.day1; }).sort(function (a, b) { return a.day1 - b.day1; })[0];
     var opts = next ? [next] : [];
     var w = info.weekend && rollDay1(info.weekend.day1);
@@ -44,8 +45,11 @@ function bootcampDates() {
       o.dates = datesText(o.day1);
       o.times = zones.map(function (z) { return zoneTime(o.day1, z); });
     });
+    opts.sort(function (a, b) { return a.day1 - b.day1; });       // sooner batch first
     info.options = opts;
-    info.choice = Math.max(0, Math.min(info.choice || 0, opts.length - 1));
+    var picked = -1;                                               // keep the visitor's pick (by batch) if dates roll on
+    opts.forEach(function (x, i) { if (x.batch === info.chosen) picked = i; });
+    info.choice = picked >= 0 ? picked : 0;
     var o = opts[info.choice];
     if (o) { info.dates = o.dates; info.times = o.times; info.batch = o.batch; }
     return;
@@ -82,11 +86,12 @@ function datesHtml(dates) {                        // keeps "(Mon–Tue)" togeth
   return m ? esc(m[1]) + " " + nowrap(m[2]) : esc(dates);
 }
 function istTime(day1) { return zoneTime(day1, { tz: "Asia/Kolkata", label: "", abbr: ["IST"] }).replace(/ \(\)$/, ""); }
-var BATCH_TAG = { next: "Next batch", weekend: "Weekend batch" };
+var BATCH_TAG = { weekday: "Weekday batch", weekend: "Weekend batch" };
+function batchTag(o, i) { return i === 0 ? "Next batch" : BATCH_TAG[o.kind]; }    // the sooner one is "Next batch"
 function chooseBatch(i) {
   var info = window.BOOTCAMP;
   if (!info || !info.options || !info.options[i]) return;
-  info.choice = i;
+  info.chosen = info.options[i].batch;
   bootcampDates();
   renderBatchChoice();
   fillBootcamp();
@@ -102,7 +107,7 @@ function renderBatchChoice() {
         return m ? "<b>" + esc(m[1]) + "</b> " + esc(m[2]) : esc(t);
       }).join("<br />");
       return '<button type="button" class="batch-card" data-choice="' + i + '" aria-pressed="' + (i === info.choice) + '">' +
-        '<span class="bc-tick" aria-hidden="true"></span><span class="bc-tag">' + BATCH_TAG[o.kind] + "</span>" +
+        '<span class="bc-tick" aria-hidden="true"></span><span class="bc-tag">' + batchTag(o, i) + "</span>" +
         '<span class="bc-dates">' + datesHtml(o.dates) + '</span><span class="bc-times">' + times + "</span></button>";
     }).join("");
   });
@@ -114,13 +119,13 @@ function renderBatchChoice() {
         return nowrap(t + " " + (z.short || z.label));
       }).filter(Boolean).join(" / ");
       return '<label class="reg-opt"><input type="radio" name="batch_choice" value="' + i + '"' + (i === info.choice ? " checked" : "") +
-        " /><em>" + BATCH_TAG[o.kind] + "</em><strong>" + datesHtml(o.dates) + "</strong>" + short + "</label>";
+        " /><em>" + batchTag(o, i) + "</em><strong>" + datesHtml(o.dates) + "</strong>" + short + "</label>";
     }).join("");
   });
   document.querySelectorAll("[data-batch-summary]").forEach(function (box) {
-    box.innerHTML = opts.map(function (o) {
+    box.innerHTML = opts.map(function (o, i) {
       var d = o.dates.replace(/ \d{4} \(/, " (");                                   // "21st & 22nd Dec (Mon–Tue)"
-      return '<span class="sticky-line"><b>' + (o.kind === "weekend" ? "Weekend" : "Next") + ":</b> " + esc(d) + " · " + esc(istTime(o.day1)) + "</span>";
+      return '<span class="sticky-line"><b>' + batchTag(o, i).replace(/ batch$/, "") + ":</b> " + esc(d) + " · " + esc(istTime(o.day1)) + "</span>";
     }).join("");
   });
 }
