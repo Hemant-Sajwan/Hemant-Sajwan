@@ -917,6 +917,19 @@ function updateAdSpend(b, force) {
     if (reg) out.byRegion[reg] += c.spend;
     else if (c.spend > 0) { out.other += c.spend; out.otherNames.push(c.name); }
   });
+  // Meta outages can answer "no spend" instead of an error. Spend for past days never goes down, so a reading
+  // lower than the saved one is ignored (and never locked as final): keep the last good figure, try again in an hour.
+  var total = function (a) {
+    if (!a) return 0;
+    if (!a.byRegion) return +a.spend || 0;
+    return Object.keys(a.byRegion).reduce(function (s, r) { return s + (+a.byRegion[r] || 0); }, 0) + (+a.other || 0);
+  };
+  if (old && old.byRegion && total(out) < total(old)) {
+    old.at = now;
+    props.setProperty(key, JSON.stringify(old));
+    return old;
+  }
+  if (!total(out)) out.final = false;                              // never lock a zero reading
   props.setProperty(key, JSON.stringify(out));
   return out;
 }
