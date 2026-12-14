@@ -87,7 +87,9 @@ function datesHtml(dates) {                        // keeps "(Mon–Tue)" togeth
 }
 function istTime(day1) { return zoneTime(day1, { tz: "Asia/Kolkata", label: "", abbr: ["IST"] }).replace(/ \(\)$/, ""); }
 var BATCH_TAG = { weekday: "Weekday batch", weekend: "Weekend batch" };
-function batchTag(o, i) { return i === 0 ? "Next batch" : BATCH_TAG[o.kind]; }    // the sooner one is "Next batch"
+function batchTag(o, i) {                          // the sooner one: "Next batch (Weekdays)" / "Next batch (Weekend)"
+  return i === 0 ? "Next batch (" + (o.kind === "weekend" ? "Weekend" : "Weekdays") + ")" : BATCH_TAG[o.kind];
+}
 function chooseBatch(i) {
   var info = window.BOOTCAMP;
   if (!info || !info.options || !info.options[i]) return;
@@ -125,7 +127,7 @@ function renderBatchChoice() {
   document.querySelectorAll("[data-batch-summary]").forEach(function (box) {
     box.innerHTML = opts.map(function (o, i) {
       var d = o.dates.replace(/ \d{4} \(/, " (");                                   // "21st & 22nd Dec (Mon–Tue)"
-      return '<span class="sticky-line"><b>' + batchTag(o, i).replace(/ batch$/, "") + ":</b> " + esc(d) + " · " + esc(istTime(o.day1)) + "</span>";
+      return '<span class="sticky-line"><b>' + (i === 0 ? "Next" : batchTag(o, i).replace(/ batch$/, "")) + ":</b> " + esc(d) + " · " + esc(istTime(o.day1)) + "</span>";
     }).join("");
   });
 }

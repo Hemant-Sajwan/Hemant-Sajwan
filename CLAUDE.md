@@ -37,8 +37,8 @@ Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST)
 - Each page's `window.BOOTCAMP` block: `slots` (the page's weekday batches: key + a Day 1, India time), `weekend`,
   `zones` (countries shown; `short` = name in the form, `""` hides it). `bootcamp.js` rolls each date to next week
   **8 hours before Day 1**, offers the earliest weekday slot and the weekend as two **cards**
-  (`[data-batch-cards]`), sorted by date: the sooner one first, tagged "Next batch" and pre-selected; the other
-  tagged "Weekday batch" / "Weekend batch" (bottom bar: "Next:" / "Weekday:" / "Weekend:"), the same choice at the top of the form (`[data-batch-opts]`) and a Next/Weekend summary in
+  (`[data-batch-cards]`), sorted by date: the sooner one first, tagged "Next batch (Weekdays)" or "Next batch (Weekend)" and pre-selected; the other
+  tagged "Weekday batch" / "Weekend batch" (bottom bar: "Next:" + "Weekday:" or "Weekend:"), the same choice at the top of the form (`[data-batch-opts]`) and a Next/Weekend summary in
   the bottom bar (`[data-batch-summary]`). The chosen batch's key, dates and times go with the form.
 - Free form posts to the Apps Script web app (`FORM_ENDPOINT`), goes to the thank-you page after ≤1.5 s (keepalive).
   Form rejects malformed emails (dot next to @, double dots).
