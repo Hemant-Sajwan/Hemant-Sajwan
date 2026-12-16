@@ -47,7 +47,11 @@ Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST)
   `…/cisspaccelerator-we`) pre-filled `?name=&email=&phone=`. Phone pre-fills only for +91 numbers (10 digits;
   Razorpay itself leaves non-mobile numbers, e.g. starting with 1–5, empty). Razorpay redirects to `/thank-you/`.
 - DNS at **Namecheap** (A records → GitHub Pages, `www` CNAME → hemant-sajwan.github.io, Facebook domain-verification TXT).
-  `wa.` / `zoom.` subdomains pointed at the retired whitelabel (MyAppz) and are dead.
+  CAA records allow sectigo.com and **letsencrypt.org** (GitHub Pages certificates need the latter).
+  `wa.cisspaccelerator.com` (CNAME → hemant-sajwan.github.io) is served by the public repo **Hemant-Sajwan/wa-redirect**
+  and redirects to the WhatsApp community (old WhatsApp confirmations link to it). `zoom.`/`www.wa` records deleted.
+- WhatsApp community link: `https://chat.whatsapp.com/JMlNHqjLhQwAamcQGyh7eD` (thank-you page, confirmation email,
+  and since 16 Dec the `bootcamp_registration` template text in WhatsApp Manager; also in wa-redirect).
 - Meta Pixel + Google Tag Manager on all pages; `Lead` fires on the thank-you page.
 
 ## Google Sheet "CISSP Bootcamp Registrations" + Apps Script
@@ -119,4 +123,3 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 - Optional "Bootcamp → Resend confirmation" menu item.
 - Optional Bootcamps summary tab (columns proposed; waiting on order/percentages).
 - Parked: add a trusted second Meta Business admin and remove the old agency (Get Me Rank) admins.
-- Namecheap: delete the dead `wa`/`www.wa`/`zoom`/`www.zoom` CNAMEs (or redirect `wa` to the WhatsApp community).
