@@ -31,6 +31,10 @@ Early, Clicked Offer, Missed Offer) → web app; API only on the Scale plan (not
 Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST) on pages and in messages.
 
 ## Website (this repository → GitHub Pages → cisspaccelerator.com)
+- **Instagram:** bio link `cisspaccelerator.com/we` = `we/` (weekend batch only, free for all, Page "Instagram"; shows and
+  sends only the visitor's region times via `BOOTCAMP.regions`: phone country, else device time zone; outside the
+  regions the card shows all six and the form sends India time). "See weekday batches" → `join/` (region chooser:
+  India → `/`, Middle East → `/fve/`, Asia-Pacific → `/fvm/`, suggested by time zone, query string passed on).
 - `index.html` (paid), `fve/`, `fvm/`, `thank-you/`, legal pages, `free/` + `free-bootcamp/` (old URLs, redirect to
   `/fvm/` and `/fve/` keeping UTM tags), `old/` (archive of the earlier whitelabel-era pages). Shared: `bootcamp.js`,
   `bootcamp.css`, `bootcamp-v2.css`, `phone-countries.js`, `images/`.
@@ -68,7 +72,7 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 - **Weekly switch** (`addNextBatches`), 8 h before Day 1: adds next week's Settings row (time text from `REGION_ZONES`,
   join and replay links copied), writes the closing batch's **yellow row**, moves later-batch rows below it, emails a notice.
   Old Settings rows are removed 7 days after Day 2.
-- **Yellow row** (first cell, one item per line): leads + per country, purchases + where from, attendees at sales
+- **Yellow row** (first cell, one item per line): leads + per country, "From Instagram: n" (if any), purchases + where from, attendees at sales
   pitch + where from, ad spend (7 days before Day 1) + cost per lead. "No. of purchases" line is **blue** if any
   purchase, **red** if none once the bootcamp is over. Updates on tick (`onEdit`) and every 15 min.
 - **Columns after Challenges:** Purchased (tick) → Purchased on (auto date) → Attendance Day 1 / Day 2 / at time of
@@ -91,7 +95,8 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 - **Meta ad spend:** read-only system-user token (app "Bootcamp sheet", `ads_read`) saved via **Bootcamp → Connect
   Meta ads**. Campaigns → region by name words in `AD_CAMPAIGNS` (morning: NZ, Australia, Singapore, Hong Kong,
   Hongkong; evening: UAE, Saudi, India, QBOK); each region's spend is shared across its batches (weekend included)
-  by their share of that region's leads in the 7-day window. Monthly report on the 1st, 9 AM IST (email + Monthly summary tab):
+  by their share of that region's leads in the 7-day window. Instagram rows (Page "Instagram", `NOT_FROM_ADS`) get no
+  ad spend share and are left out of the yellow row's cost per lead (the monthly report still counts all leads). Monthly report on the 1st, 9 AM IST (email + Monthly summary tab):
   ad spend, leads, leads per country, cost per lead, purchases (by tick date), purchases per country.
 - **SendMails** (app.sendmails.io, Acelle-style API, `api_token`): 89 h after Day 2 (not before 6 AM IST) each batch
   is added to list **TList** (email, first name), **excluding unsubscribed and Purchased**; existing contacts skipped;
