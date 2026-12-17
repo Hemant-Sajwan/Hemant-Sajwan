@@ -118,7 +118,7 @@ function doPost(e) {
     challenges: clean(p.challenges, 1000),
     page: clean(p.page, 60),
     dates: clean(p.bootcamp_dates, 80),
-    times: clean(p.bootcamp_times, 120),
+    times: clean(p.bootcamp_times, 250),
     mode: clean(p.bootcamp_mode, 60),
     batch: clean(p.batch, 20).toLowerCase()
   };

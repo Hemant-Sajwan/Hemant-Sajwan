@@ -78,6 +78,28 @@ function zoneTime(ms, z) {
 }
 bootcampDates();
 
+// The times sent with the form (shown in that person's emails). Normally all the page's zones. A page for
+// several regions (BOOTCAMP.regions) sends only the person's region: from the country they picked for
+// their phone number, else from their device's time zone; nobody matched = all zones.
+// regions: { name: { countries: ["IN"], tz: ["Asia/Kolkata"], zones: ["Asia/Kolkata", ...] (zone tz, in order) } }
+function personTimes(info, iso) {
+  var all = [].concat(info.times || []);
+  if (!info.regions || !info.zones) return all;
+  var tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  var names = Object.keys(info.regions), pick = "";
+  names.forEach(function (n) { if (!pick && info.regions[n].countries.indexOf(iso) >= 0) pick = n; });
+  names.forEach(function (n) {
+    if (!pick && info.regions[n].tz.some(function (z) { return z === tz || (z.slice(-1) === "/" && tz.indexOf(z) === 0); })) pick = n;
+  });
+  if (!pick) return all;
+  var out = [];
+  info.regions[pick].zones.forEach(function (ztz) {
+    info.zones.forEach(function (z, j) { if (z.tz === ztz && all[j]) out.push(all[j]); });
+  });
+  return out.length ? out : all;
+}
+
 // ---- the batch choice: cards under the video, the same choice at the top of the form, a summary in the bottom bar ----
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function nowrap(t) { return '<span class="nowrap">' + esc(t) + "</span>"; }
@@ -278,7 +300,7 @@ function paymentLink(batch, name, email, dialCode, digits) {
     bootcampDates();                       // in case the page was left open past the switch
     var info = window.BOOTCAMP || {};
     form.elements.bootcamp_dates.value = info.dates || "";
-    form.elements.bootcamp_times.value = [].concat(info.times || []).join(" / ");
+    form.elements.bootcamp_times.value = [].concat(personTimes(info, select.value)).join(" / ");
     form.elements.bootcamp_mode.value = info.mode || "";
     if (form.elements.batch) form.elements.batch.value = info.batch || "";
     var country = byIso[select.value];
