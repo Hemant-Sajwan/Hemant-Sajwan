@@ -63,7 +63,9 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 `google-apps-script/registrations.gs` (Code.gs), `reminders.gs` (reminders), `emails.gs` (emails).
 - **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, Day 1 join link, Day 2 join link
   (Day 2 emails 12–15 and W3–W4; empty = Day 1 link), replay links; columns found **by heading**, so they can be moved),
-  one tab per batch type (table above), `WhatsApp replies` (filled by Pabbly), `Monthly summary`.
+  one tab per batch type (table above), `WhatsApp replies` (filled by Pabbly), `Monthly summary`, `Daily leads`
+  (`updateDailyLeads`, every 15 min: per IST day, newest on top: total, leads per country, Instagram (organic) counted
+  separately; each email once a day, Payment pending left out; days older than 30 days are never rewritten).
   Tabs are found by **name** (order doesn't matter; don't rename). `ensureFiveBatches` (runs once, property
   `FIVE_BATCHES_READY`) renamed `morning-bootcamp`/`evening-bootcamp`, created the new tabs and first Settings rows.
 - **People belong to a batch by their tab + the exact "Bootcamp dates" text** (Mon–Tue morning and evening share the

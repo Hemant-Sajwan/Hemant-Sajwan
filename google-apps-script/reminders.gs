@@ -162,6 +162,7 @@ function runEmailSchedule() {
     try { refreshAdSpend(); } catch (err) { console.error(err); }       // ad spend of switched batches (hourly until final)
     try { exportFinishedBatches(budget); } catch (err) { console.error(err); }   // to SendMails, a day after the last email
     try { refreshYellowRows(); } catch (err) { console.error(err); }   // backup for the instant update when you tick a box
+    try { updateDailyLeads(); } catch (err) { console.error(err); }    // the "Daily leads" tab
     var now = new Date();
     readBatches().forEach(function (b) {
       if (outOfTime) return;
@@ -1453,6 +1454,69 @@ function monthlyReport() {
   }
   sum.getRange(1, 1, 1, HEAD.length).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
   sum.appendRow([label, leads.n, list(leads), buys.n, list(buys), spend || "n/a", perLead || "n/a"]);
+}
+
+// ===================== daily leads tab =====================
+
+/**
+ * The "Daily leads" tab: one row per day (India time, newest on top): total leads, leads per country, and the
+ * Instagram (organic) sign-ups from the /we page, which are not in the per-country list.
+ * E.g. 17-Dec-2026 | 16 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3
+ * Counted like the monthly report: each email once a day, unfinished payments left out. Updated every 15 minutes;
+ * days older than 30 days are kept as they are (so deleting old rows from a batch tab doesn't change them).
+ */
+function updateDailyLeads() {
+  var tz = REMINDER_SETTINGS.TIME_ZONE, ss = SpreadsheetApp.getActiveSpreadsheet();
+  var days = {};                                                   // "2026-12-17" → { seen, n, by, insta }
+  Object.keys(SETTINGS.TABS).forEach(function (k) {
+    var sh = ss.getSheetByName(SETTINGS.TABS[k]);
+    if (!sh || sh.getLastRow() < 2) return;
+    var head = headings(sh), col = function (h) { return head.indexOf(h); };
+    var c = { ts: col("Timestamp"), email: col("Email"), country: col("Country"), phone: col("Phone"),
+              status: col("Status"), page: col("Page") };
+    if (c.ts < 0 || c.email < 0) return;
+    sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().forEach(function (v) {
+      var ts = v[c.ts] instanceof Date ? v[c.ts] : toDate(v[c.ts]);
+      var email = String(v[c.email]).trim().toLowerCase();
+      if (!ts || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || /payment pending/i.test(String(v[c.status]))) return;
+      var key = Utilities.formatDate(ts, tz, "yyyy-MM-dd");
+      var d = days[key] || (days[key] = { seen: {}, n: 0, by: {}, insta: 0 });
+      if (d.seen[email]) return;
+      d.seen[email] = true; d.n++;
+      if (c.page >= 0 && NOT_FROM_ADS.test(String(v[c.page]))) { d.insta++; return; }
+      var country = c.country >= 0 && String(v[c.country]).trim() || countryFromPhone(c.phone >= 0 ? v[c.phone] : "");
+      country = SHORT_COUNTRY[country] || country || "Unknown";
+      d.by[country] = (d.by[country] || 0) + 1;
+    });
+  });
+
+  var HEAD = ["Date", "Total leads", "Leads per country", "Instagram (organic)"];
+  var sh = ss.getSheetByName("Daily leads");
+  if (!sh) {
+    sh = ss.insertSheet("Daily leads");
+    sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
+    sh.setFrozenRows(1);
+  }
+  sh.getRange(1, 1, 1, HEAD.length).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
+  var rows = {};                                                   // what the tab shows now, by day
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues().forEach(function (r) {
+    var d = r[0] instanceof Date ? r[0] : toDate(r[0]);
+    if (d) rows[Utilities.formatDate(d, tz, "yyyy-MM-dd")] = r;
+  });
+  var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
+  Object.keys(days).forEach(function (key) {
+    if (rows[key] && key < recent) return;                         // older days stay as they were
+    var d = days[key];
+    var list = Object.keys(d.by).sort(function (x, y) { return d.by[y] - d.by[x] || (x < y ? -1 : 1); })
+      .map(function (k) { return k + " " + d.by[k]; }).join(", ");
+    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, list, d.insta];
+  });
+  var out = Object.keys(rows).sort().reverse().map(function (k) { return rows[k]; });
+  if (!out.length) return;
+  sh.getRange(2, 1, out.length, HEAD.length).setValues(out);
+  sh.getRange(2, 1, out.length, 1).setNumberFormat("dd-MMM-yyyy");
+  var extra = sh.getLastRow() - 1 - out.length;
+  if (extra > 0) sh.getRange(out.length + 2, 1, extra, HEAD.length).clearContent();
 }
 
 /** Total Meta ad spend for the dates (inclusive), read with a read-only token. */
