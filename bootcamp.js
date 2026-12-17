@@ -78,6 +78,37 @@ function zoneTime(ms, z) {
 }
 bootcampDates();
 
+// A page for several regions (BOOTCAMP.regions, e.g. the weekend page /we/) shows and sends only the visitor's
+// region's times: from the country picked for their phone number (form), else from their device's time zone.
+// Shown: nobody matched = all zones. Sent (their emails): nobody matched = India time only.
+// regions: { name: { countries: ["IN"], tz: ["Asia/Kolkata"], zones: ["Asia/Kolkata", ...] (zone tz, in order) } }
+function regionZones(info, iso) {                  // indexes into info.zones, in the region's order; null = no match
+  if (!info.regions || !info.zones) return null;
+  var tz = "";
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+  var names = Object.keys(info.regions), pick = "";
+  names.forEach(function (n) { if (!pick && iso && info.regions[n].countries.indexOf(iso) >= 0) pick = n; });
+  names.forEach(function (n) {
+    if (!pick && info.regions[n].tz.some(function (z) { return z === tz || (z.slice(-1) === "/" && tz.indexOf(z) === 0); })) pick = n;
+  });
+  if (!pick) return null;
+  var out = [];
+  info.regions[pick].zones.forEach(function (ztz) {
+    info.zones.forEach(function (z, j) { if (z.tz === ztz) out.push(j); });
+  });
+  return out.length ? out : null;
+}
+function shownZones(info) {                        // the zones shown on the page
+  return regionZones(info, "") || (info.zones || []).map(function (z, j) { return j; });
+}
+function personTimes(info, iso) {                  // the times sent with the form
+  var all = [].concat(info.times || []);
+  if (!info.regions || !info.zones) return all;
+  var idx = regionZones(info, iso);
+  if (!idx) info.zones.forEach(function (z, j) { if (!idx && z.tz === "Asia/Kolkata") idx = [j]; });
+  return idx ? idx.map(function (j) { return all[j]; }).filter(Boolean) : all;
+}
+
 // ---- the batch choice: cards under the video, the same choice at the top of the form, a summary in the bottom bar ----
 function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function nowrap(t) { return '<span class="nowrap">' + esc(t) + "</span>"; }
@@ -104,7 +135,7 @@ function renderBatchChoice() {
   var opts = info.options, zones = info.zones || [];
   document.querySelectorAll("[data-batch-cards]").forEach(function (box) {
     box.innerHTML = opts.map(function (o, i) {
-      var times = o.times.map(function (t) {
+      var times = shownZones(info).map(function (j) { return o.times[j]; }).map(function (t) {
         var m = t.match(/^(.*?) (\(.*\))$/);
         return m ? "<b>" + esc(m[1]) + "</b> " + esc(m[2]) : esc(t);
       }).join("<br />");
@@ -115,8 +146,9 @@ function renderBatchChoice() {
   });
   document.querySelectorAll("[data-batch-opts]").forEach(function (box) {
     box.innerHTML = opts.map(function (o, i) {
+      var shown = shownZones(info);
       var short = zones.map(function (z, j) {
-        if (z.short === "") return "";
+        if (z.short === "" || shown.indexOf(j) < 0) return "";
         var t = o.times[j].replace(/ \(.*\)$/, "").replace(/ [A-Z]{3,4}$/, "");      // "6:30 PM NZDT (New Zealand)" → "6:30 PM"
         return nowrap(t + " " + (z.short || z.label));
       }).filter(Boolean).join(" / ");
@@ -278,7 +310,7 @@ function paymentLink(batch, name, email, dialCode, digits) {
     bootcampDates();                       // in case the page was left open past the switch
     var info = window.BOOTCAMP || {};
     form.elements.bootcamp_dates.value = info.dates || "";
-    form.elements.bootcamp_times.value = [].concat(info.times || []).join(" / ");
+    form.elements.bootcamp_times.value = [].concat(personTimes(info, select.value)).join(" / ");
     form.elements.bootcamp_mode.value = info.mode || "";
     if (form.elements.batch) form.elements.batch.value = info.batch || "";
     var country = byIso[select.value];

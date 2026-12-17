@@ -780,7 +780,7 @@ function moveLaterRowsBelow(sh, yellow, b) {
 function batchStats(sh, dates) {
   var head = headings(sh), col = function (h) { return head.indexOf(h); };
   var c = { dates: col("Bootcamp dates"), email: col("Email"), country: col("Country"), phone: col("Phone"),
-            status: col("Status"), bought: col("Purchased"), att: col("Attendance at time of sales pitch") };
+            status: col("Status"), bought: col("Purchased"), att: col("Attendance at time of sales pitch"), page: col("Page") };
   var vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues() : [];
   var people = {}, order = [];
   var ticked = function (v, i) { return i >= 0 && (v[i] === true || /^(true|yes|y)$/i.test(String(v[i]).trim())); };
@@ -790,7 +790,8 @@ function batchStats(sh, dates) {
     if (!email || /payment pending/i.test(String(v[c.status]))) return;
     if (!people[email]) {
       var country = c.country >= 0 && String(v[c.country]).trim() || countryFromPhone(c.phone >= 0 ? v[c.phone] : "");
-      people[email] = { country: SHORT_COUNTRY[country] || country, bought: false, att: false };
+      people[email] = { country: SHORT_COUNTRY[country] || country, bought: false, att: false,
+                        organic: c.page >= 0 && NOT_FROM_ADS.test(String(v[c.page]).trim()) };
       order.push(email);
     }
     if (ticked(v, c.bought)) people[email].bought = true;
@@ -804,12 +805,13 @@ function batchStats(sh, dates) {
     return { n: n, list: list };
   };
   return { leads: tally(function () { return true; }), bought: tally(function (p) { return p.bought; }),
-           att: tally(function (p) { return p.att; }) };
+           att: tally(function (p) { return p.att; }), organic: tally(function (p) { return p.organic; }) };
 }
 
 /** The yellow row's text, one item per line. */
 function yellowText(dates, st, tab) {
   var lines = ["Leads for " + dates + ": " + st.leads.n].concat(st.leads.list);
+  if (st.organic && st.organic.n) lines.push("From Instagram: " + st.organic.n);
   lines.push("No. of purchases: " + st.bought.n);
   if (st.bought.n) lines.push("Purchases from: " + st.bought.list.join(", "));
   lines.push("No. of attendees at sales pitch: " + st.att.n);
@@ -818,7 +820,8 @@ function yellowText(dates, st, tab) {
   if (ad) {
     lines.push("Ad spend" + (ad.since ? " " + shortRange(ad.since, ad.until) : "") + ": " + money(ad.spend, ad.currency) +
                (ad.final ? "" : " (so far)"));
-    if (st.leads.n) lines.push("Cost per lead: " + money(ad.spend / st.leads.n, ad.currency));
+    var adLeads = st.leads.n - (st.organic ? st.organic.n : 0);           // Instagram sign-ups didn't cost ad money
+    if (adLeads) lines.push("Cost per lead: " + money(ad.spend / adLeads, ad.currency));
   }
   return lines.join("\n");
 }
@@ -869,6 +872,7 @@ function batchAdSpend(tab, dates) {
  * time, inclusive), per region: { morning: { total, by: { "tab|dates": n } }, evening: {...} }. A batch's region
  * comes from BATCH_TYPES; weekend leads by the page they registered on.
  */
+var NOT_FROM_ADS = /^instagram$/i;   // "Page" values of sign-ups that don't come from ads (left out of the ad spend shares)
 function regionLeadCounts(since, until) {
   var memo = regionLeadCounts.memo || (regionLeadCounts.memo = {}), id = since + "|" + until;
   if (memo[id] && Date.now() - memo[id].at < 60e3) return memo[id].counts;     // one read per run is enough
@@ -880,10 +884,11 @@ function regionLeadCounts(since, until) {
     var sh = ss.getSheetByName(SETTINGS.TABS[k]);
     if (!sh || sh.getLastRow() < 2) return;
     var head = headings(sh), c = function (h) { return head.indexOf(h); };
-    var cd = c("Bootcamp dates"), ct = c("Timestamp"), ce = c("Email"), cs = c("Status"), cTime = c("Bootcamp time");
+    var cd = c("Bootcamp dates"), ct = c("Timestamp"), ce = c("Email"), cs = c("Status"), cTime = c("Bootcamp time"), cp = c("Page");
     sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getValues().forEach(function (v) {
       var ts = v[ct] instanceof Date ? v[ct].getTime() : 0, email = String(v[ce]).trim().toLowerCase();
       if (!ts || ts < from || ts >= to || !email || /payment pending/i.test(String(v[cs]))) return;
+      if (cp >= 0 && NOT_FROM_ADS.test(String(v[cp]))) return;              // e.g. the Instagram page: no ad spend
       var me = sh.getName() + "|" + normDates(v[cd]);
       if (seen[me + "|" + email]) return;
       seen[me + "|" + email] = true;
