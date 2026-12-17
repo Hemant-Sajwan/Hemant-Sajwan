@@ -10,7 +10,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../bootcamp.css" />
 <link rel="stylesheet" href="../bootcamp-v2.css" /><!-- new look -->
-<style>.weekday-link { color: var(--gold); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }</style>
+<style>
+  /* one batch only: centred */
+  .batch-panel .batch-choose, .batch-panel .batch-meta { text-align: center; justify-content: center; }
+  .batch-panel .batch-cards { grid-template-columns: minmax(0, 480px); justify-content: center; }
+  .batch-panel .bc-times { display: block; }
+  .weekday-link { color: var(--gold); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+</style>
 
 <!--
   ================================================================
@@ -96,7 +102,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 <nav class="topbar">
   <div class="container">
     <a class="brand" href="#">CISSP <span>Accelerator</span></a>
-    <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+    <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
   </div>
 </nav>
 
@@ -107,7 +113,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       <p class="eyebrow">Free 2-day bootcamp · CISSP Domain 1</p>
       <h1 class="hero-headline">Feeling overwhelmed by CISSP and unable to figure out where to start?</h1>
       <p class="hero-sub">Even though you know you need to start studying, the sheer amount of material, domains, and resources leaves you wondering where to begin.</p>
-      <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+      <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
       <p class="cta-meta">2 sessions • 2 hours each day • <span class="nowrap">CISSP Domain 1</span></p>
     </div>
     <figure class="hero-photo"><img src="../images/hemant-hero.webp" alt="Hemant Sajwan, CISSP mentor" width="895" height="1100" fetchpriority="high" /></figure>
@@ -151,7 +157,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
         <p class="batch-meta"><span>🖥️ <span data-bootcamp="mode">Online (English)</span></span><span>🗓️ 2 sessions · 2 hours each day</span></p>
       </div>
       <div class="batch-action">
-        <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+        <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
         <p class="cta-meta">Can&rsquo;t make the weekend? <a class="weekday-link" href="../join/">See weekday batches</a></p>
       </div>
     </div>
@@ -336,7 +342,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     <p>Just 2 focused sessions to help you get started with the right structure.</p>
 
     <div class="center" style="margin-top:2.4em">
-      <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+      <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
       <p class="cta-meta">2 sessions • 2 hours each day • <span class="nowrap">CISSP Domain 1</span></p>
     </div>
   </div>
@@ -505,7 +511,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     </div>
 
     <div class="center" style="margin-top:3em">
-      <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+      <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
       <p class="cta-meta">2 sessions • 2 hours each day • <span class="nowrap">CISSP Domain 1</span></p>
     </div>
   </div>
@@ -589,7 +595,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     </div>
 
     <div class="center" style="margin-top:3em">
-      <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+      <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
       <p class="cta-meta">2 sessions • 2 hours each day • <span class="nowrap">CISSP Domain 1</span></p>
     </div>
   </div>
@@ -690,7 +696,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       </div>
     </div>
     <div class="sticky-action">
-      <a class="cta" data-register href="#">Register Now for <span class="price"><s>INR 2999</s> FREE</span></a>
+      <a class="cta" data-register href="#">Register Now for <span class="price">FREE</span></a>
       <small>2 sessions • 2 hours each day • CISSP Domain 1</small>
     </div>
   </div>

@@ -893,7 +893,7 @@ function regionLeadCounts(since, until) {
       if (seen[me + "|" + email]) return;
       seen[me + "|" + email] = true;
       var reg = (types[k] && types[k].region) || regionOfTime(cTime >= 0 ? v[cTime] : "");
-      if (!reg || reg === "india") reg = "evening";                          // India Paid ads are evening-region ads
+      if (reg === "india") reg = "evening";                                  // India Paid ads are evening-region ads
       var o = out[reg] || (out[reg] = { total: 0, by: {} });
       o.total++; o.by[me] = (o.by[me] || 0) + 1;
     });
@@ -1505,9 +1505,7 @@ function batchZones(key, region) {
 /** Which region's page a row came from: its time text names the morning countries, or else the evening ones. */
 function regionOfTime(timeText) {
   var t = String(timeText || "");
-  var east = /New Zealand|Australia|Singapore|Hong Kong/i.test(t), west = /UAE|Saudi/i.test(t);
-  if (east && west) return "";                   // all six times (weekend page, visitor from another region)
-  if (east) return "morning";
+  if (/New Zealand|Australia|Singapore|Hong Kong/i.test(t)) return "morning";
   return /\(India\)/.test(t) && !/UAE|Saudi/i.test(t) ? "india" : "evening";      // the paid page shows India only
 }
 
