@@ -1460,14 +1460,17 @@ function monthlyReport() {
 
 /**
  * The "Daily leads" tab: one row per day (India time, newest on top): total leads, leads per country, and the
- * Instagram (organic) sign-ups from the /we page, which are not in the per-country list.
- * E.g. 17-Dec-2026 | 16 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3
+ * Instagram (organic) sign-ups from the /we page, which are not in the per-country list, then the leads of each
+ * batch tab (DAILY_TABS; Instagram sign-ups count in weekend-sat-sun).
+ * E.g. 17-Dec-2026 | 16 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
  * Counted like the monthly report: each email once a day, unfinished payments left out. Updated every 15 minutes;
  * days older than 30 days are kept as they are (so deleting old rows from a batch tab doesn't change them).
  */
+var DAILY_TABS = ["morning-mon-tue", "evening-mon-tue", "morning-wed-thu", "evening-wed-thu", "weekend-sat-sun"];
+
 function updateDailyLeads() {
   var tz = REMINDER_SETTINGS.TIME_ZONE, ss = SpreadsheetApp.getActiveSpreadsheet();
-  var days = {};                                                   // "2026-12-17" → { seen, n, by, insta }
+  var days = {};                                                   // "2026-12-17" → { seen, n, by, insta, tabs }
   Object.keys(SETTINGS.TABS).forEach(function (k) {
     var sh = ss.getSheetByName(SETTINGS.TABS[k]);
     if (!sh || sh.getLastRow() < 2) return;
@@ -1480,7 +1483,9 @@ function updateDailyLeads() {
       var email = String(v[c.email]).trim().toLowerCase();
       if (!ts || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || /payment pending/i.test(String(v[c.status]))) return;
       var key = Utilities.formatDate(ts, tz, "yyyy-MM-dd");
-      var d = days[key] || (days[key] = { seen: {}, n: 0, by: {}, insta: 0 });
+      var d = days[key] || (days[key] = { seen: {}, n: 0, by: {}, insta: 0, tabs: {} });
+      var inTab = sh.getName() + "|" + email;                      // each email once a day in each tab
+      if (!d.tabs[inTab]) { d.tabs[inTab] = true; d.tabs[sh.getName()] = (d.tabs[sh.getName()] || 0) + 1; }
       if (d.seen[email]) return;
       d.seen[email] = true; d.n++;
       if (c.page >= 0 && NOT_FROM_ADS.test(String(v[c.page]))) { d.insta++; return; }
@@ -1490,13 +1495,13 @@ function updateDailyLeads() {
     });
   });
 
-  var HEAD = ["Date", "Total leads", "Leads per country", "Instagram (organic)"];
+  var HEAD = ["Date", "Total leads", "Leads per country", "Instagram (organic)"].concat(DAILY_TABS);
   var sh = ss.getSheetByName("Daily leads");
   if (!sh) {
     sh = ss.insertSheet("Daily leads");
-    sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
     sh.setFrozenRows(1);
   }
+  sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
   sh.getRange(1, 1, 1, HEAD.length).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
   var rows = {};                                                   // what the tab shows now, by day
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues().forEach(function (r) {
@@ -1505,11 +1510,12 @@ function updateDailyLeads() {
   });
   var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
   Object.keys(days).forEach(function (key) {
-    if (rows[key] && key < recent) return;                         // older days stay as they were
+    if (rows[key] && key < recent && rows[key][4] !== "") return;  // older days stay as they were (once they have batch columns)
     var d = days[key];
     var list = Object.keys(d.by).sort(function (x, y) { return d.by[y] - d.by[x] || (x < y ? -1 : 1); })
       .map(function (k) { return k + " " + d.by[k]; }).join(", ");
-    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, list, d.insta];
+    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, list, d.insta]
+      .concat(DAILY_TABS.map(function (t) { return d.tabs[t] || 0; }));
   });
   var out = Object.keys(rows).sort().reverse().map(function (k) { return rows[k]; });
   if (!out.length) return;
