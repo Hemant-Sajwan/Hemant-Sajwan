@@ -77,6 +77,9 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 - **Yellow row** (first cell, one item per line): leads + per country, "From Instagram: n" (if any), purchases + where from, attendees at sales
   pitch + where from, ad spend (7 days before Day 1) + cost per lead. "No. of purchases" line is **blue** if any
   purchase, **red** if none once the bootcamp is over. Updates on tick (`onEdit`) and every 15 min.
+- **Blue line** under each yellow row (`writeNextBatchLine`, at the weekly switch): "Next bootcamp: 30th & 31st Dec 2026
+  (Wed–Thu), 7:30 PM IST" (IST only); that batch's people go below it, so an empty batch still shows. A one-time
+  catch-up (`addMissingNextLines`, property `NEXT_LINES_READY`) added it for batches switched before it existed.
 - **Columns after Challenges:** Purchased (tick) → Purchased on (auto date) → Attendance Day 1 / Day 2 / at time of
   sales pitch (ticks) → Comments → Page, Status, Emails sent, Unsubscribed, Payment ID. Ticked Purchased = green row.
   Tick boxes only on real rows; new rows are written after the last real row (`writeRow`), never via appendRow.
