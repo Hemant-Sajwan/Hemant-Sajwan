@@ -682,7 +682,7 @@ function addNextBatchRows() {
     var day2 = new Date((b.day2 ? b.day2.getTime() : b.day1.getTime() + 864e5) + shift);
     var dates = bootcampDates(day1, day2);
     var time = batchTimeText(b.key, day1) || b.time;
-    var leads = writeLeadSummary(b);                              // the closing batch's lead count, before the switch
+    var leads = writeLeadSummary(b, { dates: dates, day1: day1 });  // the closing batch's lead count, then a line for the next one
     var col = settingsColumns(sh), row = [];
     for (var c = 0; c < col.width; c++) row.push("");
     var put = { key: b.key, tab: b.tab, dates: dates, time: time, day1: day1, day2: day2,
@@ -703,6 +703,7 @@ function addNextBatchRows() {
       (b.replay_link_day1 || b.replay_link_day2 ? "The replay links were copied too." : "Add the replay links to the new row after each session.") +
       "\n\nThe previous batch (" + b.dates + ") keeps its own row until its emails are done.");
   });
+  addMissingNextLines(latest);                                    // once: the line for batches switched before it existed
   // lead count for any earlier batch that doesn't have one yet (e.g. one that switched before this was added)
   readBatches().forEach(function (b) {
     if (latest[b.key] && b.day1.getTime() !== latest[b.key].day1.getTime()) writeLeadSummary(b);
@@ -729,9 +730,11 @@ function addNextBatchRows() {
 /**
  * Adds a highlighted row at the bottom of the batch's registrations tab, once per batch (at the weekly switch).
  * Its first cell lists the leads by country, and the purchases and attendees (kept up to date, see refreshYellowRows).
+ * With next ({ dates, day1 }): a blue line just below it, "Next bootcamp: 30th & 31st Dec 2026 (Wed–Thu), 7:30 PM IST",
+ * so a batch nobody registers for still shows up in the tab (its people's rows go below that line).
  * Returns the text ("" if already done).
  */
-function writeLeadSummary(b) {
+function writeLeadSummary(b, next) {
   var props = PropertiesService.getScriptProperties(), done = "LEADS|" + b.key + "|" + b.day1.getTime();
   if (props.getProperty(done)) return "";
   var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(b.tab);
@@ -742,12 +745,45 @@ function writeLeadSummary(b) {
   var row = writeRow(sh, [text]);
   sh.getRange(row, 1, 1, Math.max(headings(sh).length, 1)).setFontWeight("bold").setBackground("#FFF2B3");
   sh.getRange(row, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);   // one item per line
-  try { moveLaterRowsBelow(sh, row, b); } catch (err) { console.error(err); }   // people moved to a later batch
+  try { row = moveLaterRowsBelow(sh, row, b); } catch (err) { console.error(err); }   // people moved to a later batch
+  if (next) try { writeNextBatchLine(sh, row, next); } catch (err) { console.error(err); }
   prepareTrackingColumns(sh);
   var ad = savedAdSpend(b.tab, b.dates);
   if (ad && ad.other) text += "\n\nAd spend not matched to a bootcamp (" + ad.since + " to " + ad.until + "): " +
     money(ad.other, ad.currency) + " – " + ad.otherNames.join(", ") + ". To count it, add a word from its name to AD_CAMPAIGNS in reminders.gs.";
   return text;
+}
+
+function nextBatchLine(next) {                     // "Next bootcamp: 30th & 31st Dec 2026 (Wed–Thu), 7:30 PM IST"
+  var t = Utilities.formatDate(next.day1, REMINDER_SETTINGS.TIME_ZONE, "h:mm a").replace(":00", "");
+  return "Next bootcamp: " + next.dates + ", " + t + " IST";
+}
+function addMissingNextLines(latest) {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty("NEXT_LINES_READY")) return;
+  props.setProperty("NEXT_LINES_READY", "1");
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(latest).forEach(function (k) {
+    var b = readBatches().filter(function (x) { return x.key === k && x.day1.getTime() === latest[k].day1.getTime(); })[0];
+    var sh = b && ss.getSheetByName(b.tab);
+    if (!sh || sh.getLastRow() < 2) return;
+    var vals = sh.getRange(1, 1, sh.getLastRow(), 1).getValues(), yellow = 0;
+    vals.forEach(function (v, i) { if (/^Leads for /.test(String(v[0]))) yellow = i + 1; });
+    if (!yellow || /^Next bootcamp/.test(String((vals[yellow] || [""])[0]))) return;
+    writeNextBatchLine(sh, yellow, { dates: b.dates, day1: b.day1 });
+  });
+}
+function writeNextBatchLine(sh, yellow, next) {    // just below the yellow row, above the next batch's people
+  var lock = LockService.getUserLock(), mine = !lock.hasLock();
+  if (mine) lock.waitLock(120000);
+  try {
+    sh.insertRowBefore(yellow + 1);
+    var width = Math.max(headings(sh).length, 1);
+    sh.getRange(yellow + 1, 1, 1, width).clearDataValidations();     // no tick boxes on this line
+    sh.getRange(yellow + 1, 1).setValue(nextBatchLine(next));
+    sh.getRange(yellow + 1, 1, 1, width).setFontWeight("bold").setBackground("#CFE2F3").setFontColor("#0B3D91");
+    sh.getRange(yellow + 1, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
+  } finally { if (mine) lock.releaseLock(); }
 }
 
 /**
