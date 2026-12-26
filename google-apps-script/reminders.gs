@@ -758,7 +758,23 @@ function nextBatchLine(next) {                     // "Next bootcamp: 30th & 31s
   var t = Utilities.formatDate(next.day1, REMINDER_SETTINGS.TIME_ZONE, "h:mm a").replace(":00", "");
   return "Next bootcamp: " + next.dates + ", " + t + " IST";
 }
+function tidyNextLines() {                         // a blue line with anything after its first cell (e.g. FALSE): clear it
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  Object.keys(SETTINGS.TABS).forEach(function (k) {
+    var sh = ss.getSheetByName(SETTINGS.TABS[k]);
+    if (!sh || sh.getLastRow() < 2) return;
+    var width = Math.max(headings(sh).length, 1);
+    sh.getRange(1, 1, sh.getLastRow(), 1).getValues().forEach(function (v, i) {
+      if (!/^Next bootcamp/.test(String(v[0])) || width < 2) return;
+      var rest = sh.getRange(i + 1, 2, 1, width - 1);
+      if (rest.getValues()[0].every(function (x) { return x === ""; })) return;
+      rest.clearDataValidations();
+      rest.setValues([rest.getValues()[0].map(function () { return ""; })]);
+    });
+  });
+}
 function addMissingNextLines(latest) {
+  try { tidyNextLines(); } catch (err) { console.error(err); }
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty("NEXT_LINES_READY")) return;
   props.setProperty("NEXT_LINES_READY", "1");
@@ -779,8 +795,10 @@ function writeNextBatchLine(sh, yellow, next) {    // just below the yellow row,
   try {
     sh.insertRowBefore(yellow + 1);
     var width = Math.max(headings(sh).length, 1);
-    sh.getRange(yellow + 1, 1, 1, width).clearDataValidations();     // no tick boxes on this line
-    sh.getRange(yellow + 1, 1).setValue(nextBatchLine(next));
+    sh.getRange(yellow + 1, 1, 1, width).clearDataValidations();     // no tick boxes on this line (Sheets copies them in)
+    var line = [nextBatchLine(next)];
+    for (var c = 1; c < width; c++) line.push("");                   // and no FALSE left behind from them
+    sh.getRange(yellow + 1, 1, 1, width).setValues([line]);
     sh.getRange(yellow + 1, 1, 1, width).setFontWeight("bold").setBackground("#CFE2F3").setFontColor("#0B3D91");
     sh.getRange(yellow + 1, 1).setWrapStrategy(SpreadsheetApp.WrapStrategy.OVERFLOW);
   } finally { if (mine) lock.releaseLock(); }
@@ -1407,9 +1425,10 @@ function prepareTrackingColumns(sh) {
   var first = sh.getRange(2, 1, last - 1, 1).getValues();
   var notes = cNote ? sh.getRange(2, cNote, last - 1, 1).getFormulas() : [];
   first.forEach(function (v, i) {
-    if (!/^Leads for /.test(String(v[0]))) return;
+    if (!/^(Leads for |Next bootcamp)/.test(String(v[0]))) return;
     var row = i + 2;
-    ticks.forEach(function (c) { sh.getRange(row, c).clearDataValidations().clearContent(); });   // no tick boxes in the yellow row
+    ticks.forEach(function (c) { sh.getRange(row, c).clearDataValidations().clearContent(); });   // no tick boxes in the yellow row or blue line
+    if (/^Next bootcamp/.test(String(v[0]))) return;
     var cPaid = col("Paid/Free?");                             // so the leads text isn't cut off
     if (cPaid && String(sh.getRange(row, cPaid).getValue()) === "FREE") sh.getRange(row, cPaid).clearContent();
     if (cNote && /^=ARRAYFORMULA\(LET\(dts/.test(notes[i][0])) sh.getRange(row, cNote).clearContent();   // the old count
