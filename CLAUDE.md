@@ -90,7 +90,9 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
   morning/weekend, 1:46:27 of 2:23:40 evening). "% watched" e.g. "Day 1: 94% · Day 2: — + replay 60%".
   **Lead type** (`refreshLeadTypes`, every 15 min once the first real update set `ATTENDANCE_READY`, from 150 min after Day 1 until 10 days after Day 2): Bought (Purchased),
   Hot (Day 1 + Day 2 ≥ 74%, live or replay), Warm (≥ 50% of a day), Cold (the rest). Fed by scheduled tasks in
-  Claude (EasyWebinar connector, `search_attendees`) at 1:34 PM + 10:14 PM IST Mon–Thu and 2:34 PM IST Sat–Sun.
+  Claude (EasyWebinar connector, `search_attendees`) at 1:34 PM + 10:14 PM IST Mon–Thu and 2:34 PM IST Sat–Sun (scheduled tasks trig_01JfmrxypgnHqK9i1uC166zc,
+  trig_01CvyvG5CDESGvbUZ3UcQ2US, trig_01VmAAGbema2hskeRt7kspCB; fresh session each run, 5-day window, attended only;
+  the EasyWebinar connector must be added to each task in its settings; network needs script.google.com + script.googleusercontent.com).
   EasyWebinar's own hot/warm/cold and engagement analytics are not available through the connector. Ticked Purchased = green row.
   Tick boxes only on real rows; new rows are written after the last real row (`writeRow`), never via appendRow.
 - **Emails 2–20** (`emails.gs`): 2 at +1 h after registering; 3–5 at −4/−3/−2 days (only reach early registrants);
