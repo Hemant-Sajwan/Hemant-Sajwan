@@ -23,11 +23,11 @@ weekend between 9 AM and 12 PM IST**.
 Keys `morning`/`evening` kept from the 2-batch era so their saved properties carry over. Sales pitch on Day 2.
 Ads by region (`AD_CAMPAIGNS`): morning = NZ Targeting, Australia NZ City Targeting – Copy, Singapore/Hongkong
 Campaign; evening = UAE and Saudi Targeting Evng, QBOK Campaign, India Paid (→ paid page).
-EasyWebinar (Pro plan): six recurring Simulive webinars, each starting 10 min early on purpose ("starting soon"
+EasyWebinar (Pro plan, ids: E 210001/210002, M 210009/210010, A 210012/210013 for Day 1/Day 2): six recurring Simulive webinars, each starting 10 min early on purpose ("starting soon"
 screen; emails 6–9 and 12–15 explain the earlier time): (E) 7:20 PM Mon+Wed / Tue+Thu, (M) 10:50 AM Mon+Wed / Tue+Thu,
 (A) 11:50 AM Sat / Sun. One **common link** per webinar (name + email, straight in; EasyWebinar's emails off), pasted
-into the Settings Day 1 / Day 2 join link columns. Attendance later via **Zapier** events (Webinar Attended, Left
-Early, Clicked Offer, Missed Offer) → web app; API only on the Scale plan (not worth it).
+into the Settings Day 1 / Day 2 join link columns. Attendance comes through the **EasyWebinar connector in Claude** (see
+"Attendance from EasyWebinar" below); Zapier not needed.
 Australia/NZ daylight saving is handled automatically (AEDT↔AEST, NZDT↔NZST) on pages and in messages.
 
 ## Website (this repository → GitHub Pages → cisspaccelerator.com)
@@ -81,7 +81,17 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
   (Wed–Thu), 7:30 PM IST" (IST only); that batch's people go below it, so an empty batch still shows. A one-time
   catch-up (`addMissingNextLines`, property `NEXT_LINES_READY`) added it for batches switched before it existed.
 - **Columns after Challenges:** Purchased (tick) → Purchased on (auto date) → Attendance Day 1 / Day 2 / at time of
-  sales pitch (ticks) → Comments → Page, Status, Emails sent, Unsubscribed, Payment ID. Ticked Purchased = green row.
+  sales pitch (ticks) → Lead type → % watched → Comments → Page, Status, Emails sent, Unsubscribed, Payment ID.
+  A new heading in `COLUMNS` is inserted next to the one before it (`addMissingHeadings`).
+- **Attendance from EasyWebinar** (`handleAttendance`, doPost `action: "attendance"`, no secret on purpose: it only
+  ticks boxes and raises "% watched" for people already in the batch, never unticks/adds/emails; `dry: true` reports only).
+  Records `{email, day, start (webinar start, IST), live %, joined, replay %}`; the batch is the Settings row whose Day 1/2
+  is 10 min after `start`. Ticks: Day 1/2 = watched live; at sales pitch = Day 2 live ≥ 74% (pitch at 1:36 of 2:08:51
+  morning/weekend, 1:46:27 of 2:23:40 evening). "% watched" e.g. "Day 1: 94% · Day 2: — + replay 60%".
+  **Lead type** (`refreshLeadTypes`, every 15 min, from 150 min after Day 1 until 10 days after Day 2): Bought (Purchased),
+  Hot (Day 1 + Day 2 ≥ 74%, live or replay), Warm (≥ 50% of a day), Cold (the rest). Fed by scheduled tasks in
+  Claude (EasyWebinar connector, `search_attendees`) at 1:34 PM + 10:14 PM IST Mon–Thu and 2:34 PM IST Sat–Sun.
+  EasyWebinar's own hot/warm/cold and engagement analytics are not available through the connector. Ticked Purchased = green row.
   Tick boxes only on real rows; new rows are written after the last real row (`writeRow`), never via appendRow.
 - **Emails 2–20** (`emails.gs`): 2 at +1 h after registering; 3–5 at −4/−3/−2 days (only reach early registrants);
   6–10 day-before and Day 1 reminders; 11 Day 1 recap (needs replay link); 12–15 Day 2 reminders; 16 Day 2 replays;

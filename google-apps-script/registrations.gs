@@ -93,6 +93,7 @@ var COLUMNS = ["Bootcamp dates", "Bootcamp time", "Paid/Free?", "Timestamp", "Fi
                "Country", "Challenges", "Purchased",
                "Purchased on",    // filled in by itself when you tick Purchased (for the monthly report)
                "Attendance Day 1", "Attendance Day 2", "Attendance at time of sales pitch",
+               "Lead type", "% watched",   // filled in from EasyWebinar (see handleAttendance in reminders)
                "Comments", "Page", "Status", "Emails sent", "Unsubscribed", "Payment ID"];
 // Tick-box columns you fill in
 var TICK_COLUMNS = ["Purchased", "Attendance Day 1", "Attendance Day 2", "Attendance at time of sales pitch"];
@@ -109,6 +110,11 @@ function doPost(e) {
   if (p.website) return reply({ ok: true });
 
   if (p.source === "razorpay") return reply(handlePaid(p));
+  if (p.action === "attendance") {                 // who watched, from EasyWebinar (only ticks boxes, see handleAttendance)
+    var att = {};
+    try { att = JSON.parse((e.postData && e.postData.contents) || "{}"); } catch (err) {}
+    return reply(handleAttendance(att));
+  }
 
   var entry = {
     fullName: clean(p.first_name, 60),
@@ -628,10 +634,15 @@ function appendByHeading(sh, values) {
 }
 function addMissingHeadings(sh) {
   var head = headings(sh);
-  COLUMNS.forEach(function (h) {
+  COLUMNS.forEach(function (h, i) {
     if (head.indexOf(h) === -1) {
       head.push(h);
       sh.getRange(1, head.length).setValue(h).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
+      var after = i > 0 ? head.indexOf(COLUMNS[i - 1]) + 1 : 0;      // a new column goes next to the one before it
+      if (after > 0 && after < head.length - 1) {
+        sh.moveColumns(sh.getRange(1, head.length, sh.getMaxRows(), 1), after + 1);
+        head = headings(sh);
+      }
     }
   });
 }
