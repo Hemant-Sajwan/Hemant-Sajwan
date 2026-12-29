@@ -1776,7 +1776,10 @@ function handleAttendance(body) {
   });
   var res = { ok: true, dry: dry, skipped: skipped, matched: 0, unmatched: [], ticked: { day1: 0, day2: 0, pitch: 0 }, batches: [] };
   var lock = LockService.getUserLock();              // row writes only: the email run doesn't block this
-  if (!dry) lock.waitLock(120000);
+  if (!dry) {
+    lock.waitLock(120000);
+    PropertiesService.getScriptProperties().setProperty("ATTENDANCE_READY", "1");   // from now on Lead type is kept up to date
+  }
   try {
     Object.keys(groups).forEach(function (k) {
       var g = groups[k], b = g.b, sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(b.tab);
@@ -1856,6 +1859,7 @@ function leadType(w, purchased) {
  * Cold (the rest, including people who didn't come). Runs with every email check and after each attendance update.
  */
 function refreshLeadTypes() {
+  if (!PropertiesService.getScriptProperties().getProperty("ATTENDANCE_READY")) return;   // set by the first real update
   var now = Date.now();
   readBatches().forEach(function (b) {
     if (now < b.day1.getTime() + ATTENDANCE.DAY_MINUTES * 60e3) return;

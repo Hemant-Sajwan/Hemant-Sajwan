@@ -88,7 +88,7 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
   Records `{email, day, start (webinar start, IST), live %, joined, replay %}`; the batch is the Settings row whose Day 1/2
   is 10 min after `start`. Ticks: Day 1/2 = watched live; at sales pitch = Day 2 live ≥ 74% (pitch at 1:36 of 2:08:51
   morning/weekend, 1:46:27 of 2:23:40 evening). "% watched" e.g. "Day 1: 94% · Day 2: — + replay 60%".
-  **Lead type** (`refreshLeadTypes`, every 15 min, from 150 min after Day 1 until 10 days after Day 2): Bought (Purchased),
+  **Lead type** (`refreshLeadTypes`, every 15 min once the first real update set `ATTENDANCE_READY`, from 150 min after Day 1 until 10 days after Day 2): Bought (Purchased),
   Hot (Day 1 + Day 2 ≥ 74%, live or replay), Warm (≥ 50% of a day), Cold (the rest). Fed by scheduled tasks in
   Claude (EasyWebinar connector, `search_attendees`) at 1:34 PM + 10:14 PM IST Mon–Thu and 2:34 PM IST Sat–Sun.
   EasyWebinar's own hot/warm/cold and engagement analytics are not available through the connector. Ticked Purchased = green row.
