@@ -163,6 +163,7 @@ function runEmailSchedule() {
     try { exportFinishedBatches(budget); } catch (err) { console.error(err); }   // to SendMails, a day after the last email
     try { refreshYellowRows(); } catch (err) { console.error(err); }   // backup for the instant update when you tick a box
     try { updateDailyLeads(); } catch (err) { console.error(err); }    // the "Daily leads" tab
+    try { refreshLeadTypes(); } catch (err) { console.error(err); }    // Hot / Warm / Cold / Bought
     var now = new Date();
     readBatches().forEach(function (b) {
       if (outOfTime) return;
@@ -1732,3 +1733,159 @@ function toDate(v) {
   return null;
 }
 function fmt(d) { return Utilities.formatDate(d, REMINDER_SETTINGS.TIME_ZONE, "EEE d MMM yyyy, h:mm a"); }
+
+// ===================== Attendance from EasyWebinar =====================
+/*
+ * A scheduled check (outside this script) reads who watched each session in EasyWebinar and posts it here
+ * (doPost, action "attendance"): [{ email, day: 1 or 2, start: "2026-12-28 19:20" (IST, the webinar's start),
+ * live: % of the session watched live, joined: true/false, replay: % of the replay watched }].
+ * It only ever ticks boxes and raises the "% watched" numbers: nothing is unticked, no row is added, nobody is
+ * emailed, and only people already in their batch's tab (same email) are touched. dry: true = only report.
+ */
+var ATTENDANCE = {
+  PITCH_PERCENT: 74,     // Day 2 watched this much = still there when the sales pitch began (1:36 of 2:08:51; 1:46:27 of 2:23:40)
+  WARM_PERCENT: 50,
+  EARLY_MINUTES: 10,     // each webinar starts 10 min before the bootcamp time ("starting soon" screen)
+  DAY_MINUTES: 150,      // a session is over this long after the bootcamp time (Lead type is filled in after Day 1)
+  KEEP_DAYS: 10,         // Lead type is kept up to date until this many days after Day 2
+  MAX_RECORDS: 3000
+};
+var LEAD_COLOURS = { Hot: "#F4C7C3", Warm: "#FCE8B2", Cold: "#CFE2F3", Bought: "#C8E6C9" };
+
+function handleAttendance(body) {
+  var list = body && body.records;
+  if (typeof list === "string") { try { list = JSON.parse(list); } catch (err) { list = null; } }
+  if (!Array.isArray(list)) return { ok: false, error: "no records" };
+  var dry = body.dry === true || String(body.dry) === "1" || String(body.dry) === "true";
+  var batches = readBatches(), groups = {}, skipped = 0;
+  list.slice(0, ATTENDANCE.MAX_RECORDS).forEach(function (x) {
+    x = x || {};
+    var email = String(x.email || "").trim().toLowerCase().slice(0, 120), day = Number(x.day), start = sessionStart(x.start);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || (day !== 1 && day !== 2) || !start) { skipped++; return; }
+    var b = batches.filter(function (b) {                                     // the batch whose Day 1 / Day 2 this session was
+      var t = day === 1 ? b.day1 : b.day2;
+      return t && Math.abs(t.getTime() - ATTENDANCE.EARLY_MINUTES * 60e3 - start.getTime()) <= 30 * 60e3;
+    })[0];
+    if (!b) { skipped++; return; }
+    var g = groups[b.tab + "|" + b.dates] = groups[b.tab + "|" + b.dates] || { b: b, people: {} };
+    var p = g.people[email] = g.people[email] || { l1: 0, r1: 0, l2: 0, r2: 0 };
+    var live = percent(x.live);
+    if (!live && (x.joined === true || String(x.joined) === "true")) live = 1;   // joined, but EasyWebinar shows 0%
+    p["l" + day] = Math.max(p["l" + day], live);
+    p["r" + day] = Math.max(p["r" + day], percent(x.replay));
+  });
+  var res = { ok: true, dry: dry, skipped: skipped, matched: 0, unmatched: [], ticked: { day1: 0, day2: 0, pitch: 0 }, batches: [] };
+  var lock = LockService.getUserLock();              // row writes only: the email run doesn't block this
+  if (!dry) lock.waitLock(120000);
+  try {
+    Object.keys(groups).forEach(function (k) {
+      var g = groups[k], b = g.b, sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(b.tab);
+      if (!sh) return;
+      if (!dry) addMissingHeadings(sh);
+      var head = headings(sh), col = function (h) { return head.indexOf(h) + 1; };
+      var c = { d1: col("Attendance Day 1"), d2: col("Attendance Day 2"), pitch: col("Attendance at time of sales pitch"), w: col("% watched") };
+      var seen = {};
+      batchRows(b).forEach(function (r) {
+        var p = g.people[r.email];
+        if (!p) return;
+        if (!seen[r.email]) { seen[r.email] = true; res.matched++; }
+        var tick = function (cc, yes, name) {
+          if (!yes || !cc) return;
+          var cell = sh.getRange(r.row, cc), v = cell.getValue();
+          if (v === true || /^true$/i.test(String(v))) return;
+          res.ticked[name]++;
+          if (!dry) cell.setValue(true);
+        };
+        tick(c.d1, p.l1 > 0, "day1");
+        tick(c.d2, p.l2 > 0, "day2");
+        tick(c.pitch, p.l2 >= ATTENDANCE.PITCH_PERCENT, "pitch");
+        if (c.w) {
+          var cell = sh.getRange(r.row, c.w), old = parseWatched(cell.getValue());
+          var merged = {};
+          ["l1", "r1", "l2", "r2"].forEach(function (f) { merged[f] = Math.max(old[f], p[f]); });
+          var text = watchedText(merged);
+          if (text !== String(cell.getValue()) && !dry) cell.setNumberFormat("@").setValue(text);
+        }
+      });
+      Object.keys(g.people).forEach(function (e) { if (!seen[e]) res.unmatched.push(e); });
+      res.batches.push(b.tab + ": " + b.dates);
+    });
+    if (!dry) refreshLeadTypes();
+  } finally { if (!dry) lock.releaseLock(); }
+  res.leadTypes = dry ? null : leadTypeCounts();
+  return res;
+}
+
+/** "2026-12-28 19:20:00" (IST) → Date, or null. */
+function sessionStart(s) {
+  var m = String(s || "").match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/);
+  return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) - 330 * 60e3) : null;
+}
+function percent(v) { var n = Math.round(Number(v)); return isFinite(n) ? Math.max(0, Math.min(100, n)) : 0; }
+
+/** "% watched" cell: "Day 1: 94% · Day 2: 20% + replay 60%" ⇄ { l1, r1, l2, r2 }. */
+function watchedText(w) {
+  var part = function (d) {
+    var l = w["l" + d], r = w["r" + d];
+    if (!l && !r) return "";
+    return "Day " + d + ": " + (l ? l + "%" : "—") + (r ? " + replay " + r + "%" : "");
+  };
+  return [part(1), part(2)].filter(Boolean).join(" · ");
+}
+function parseWatched(v) {
+  var w = { l1: 0, r1: 0, l2: 0, r2: 0 };
+  String(v || "").split("·").forEach(function (seg) {
+    var m = seg.match(/Day ([12]):\s*(?:(\d+)%|—)(?:\s*\+\s*replay (\d+)%)?/);
+    if (!m) return;
+    w["l" + m[1]] = +(m[2] || 0);
+    w["r" + m[1]] = +(m[3] || 0);
+  });
+  return w;
+}
+function leadType(w, purchased) {
+  if (purchased) return "Bought";
+  var d1 = Math.max(w.l1, w.r1), d2 = Math.max(w.l2, w.r2);
+  if (d1 > 0 && d2 >= ATTENDANCE.PITCH_PERCENT) return "Hot";
+  if (d1 >= ATTENDANCE.WARM_PERCENT || d2 >= ATTENDANCE.WARM_PERCENT) return "Warm";
+  return "Cold";
+}
+
+/**
+ * "Lead type" for everyone in batches whose Day 1 is over (until KEEP_DAYS after Day 2), from "% watched" and Purchased:
+ * Bought (ticked Purchased), Hot (Day 1 and stayed until the Day 2 sales pitch), Warm (50%+ of a day, live or replay),
+ * Cold (the rest, including people who didn't come). Runs with every email check and after each attendance update.
+ */
+function refreshLeadTypes() {
+  var now = Date.now();
+  readBatches().forEach(function (b) {
+    if (now < b.day1.getTime() + ATTENDANCE.DAY_MINUTES * 60e3) return;
+    var last = (b.day2 || b.day1).getTime();
+    if (now > last + ATTENDANCE.KEEP_DAYS * 864e5) return;
+    var rows = batchRows(b);
+    if (!rows.length) return;
+    var sh = rows[0].sheet;
+    if (headings(sh).indexOf("Lead type") === -1) addMissingHeadings(sh);
+    var head = headings(sh), cType = head.indexOf("Lead type") + 1, cW = head.indexOf("% watched") + 1;
+    if (!cType) return;
+    var n = sh.getLastRow() - 1, types = sh.getRange(2, cType, n, 1).getValues();
+    var watched = cW ? sh.getRange(2, cW, n, 1).getValues() : [];
+    rows.forEach(function (r) {
+      var t = leadType(parseWatched(cW ? watched[r.row - 2][0] : ""), r.purchased);
+      if (String(types[r.row - 2][0]) === t) return;
+      sh.getRange(r.row, cType).setValue(t).setBackground(LEAD_COLOURS[t]).setFontWeight("bold");
+    });
+  });
+}
+function leadTypeCounts() {
+  var out = {};
+  readBatches().forEach(function (b) {
+    var rows = batchRows(b);
+    if (!rows.length) return;
+    var sh = rows[0].sheet, c = headings(sh).indexOf("Lead type") + 1;
+    if (!c) return;
+    var n = {}, vals = sh.getRange(2, c, sh.getLastRow() - 1, 1).getValues();
+    rows.forEach(function (r) { var t = String(vals[r.row - 2][0]); if (t) n[t] = (n[t] || 0) + 1; });
+    if (Object.keys(n).length) out[b.tab + ": " + b.dates] = n;
+  });
+  return out;
+}
