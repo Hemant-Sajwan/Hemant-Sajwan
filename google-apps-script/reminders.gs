@@ -1519,8 +1519,9 @@ function monthlyReport() {
  * Instagram (organic) sign-ups from the /we page, which are not in the per-country list, then the leads of each
  * batch tab (DAILY_TABS; Instagram sign-ups count in weekend-sat-sun).
  * Next to the total: that day's Meta ad spend (whole ad account, read-only token; days as Meta counts them, in the ad
- * account's time zone; today's figure grows during the day).
- * E.g. 17-Dec-2026 | 16 | ₹4,250 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
+ * account's time zone; today's figure grows during the day), and the cost per lead (spend ÷ leads that day,
+ * Instagram (organic) sign-ups left out; empty when there were no such leads).
+ * E.g. 17-Dec-2026 | 16 | ₹4,250 | ₹327 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
  * Counted like the monthly report: each email once a day, unfinished payments left out. Updated every 15 minutes;
  * days older than 30 days are kept as they are (so deleting old rows from a batch tab doesn't change them).
  */
@@ -1553,13 +1554,15 @@ function updateDailyLeads() {
     });
   });
 
-  var HEAD = ["Date", "Total leads", "Meta ad spend", "Leads per country", "Instagram (organic)"].concat(DAILY_TABS);
+  var HEAD = ["Date", "Total leads", "Meta ad spend", "Cost per lead", "Leads per country", "Instagram (organic)"].concat(DAILY_TABS);
   var sh = ss.getSheetByName("Daily leads");
   if (!sh) {
     sh = ss.insertSheet("Daily leads");
     sh.setFrozenRows(1);
   } else if (String(sh.getRange(1, 3).getValue()) === "Leads per country") {
-    sh.insertColumnAfter(2);                                       // the tab from before "Meta ad spend": make room, old rows move with it
+    sh.insertColumnAfter(2); sh.insertColumnAfter(2);              // the tab from before "Meta ad spend": make room, old rows move with it
+  } else if (String(sh.getRange(1, 4).getValue()) === "Leads per country") {
+    sh.insertColumnAfter(3);                                       // the tab from before "Cost per lead"
   }
   var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
   var spend = metaDailySpend(recent, Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"));   // { "2026-12-17": 1234.5 } or { error }
@@ -1574,19 +1577,21 @@ function updateDailyLeads() {
     if (d) rows[Utilities.formatDate(d, tz, "yyyy-MM-dd")] = r;
   });
   Object.keys(days).forEach(function (key) {
-    if (rows[key] && key < recent && rows[key][5] !== "") return;  // older days stay as they were (once they have batch columns)
+    if (rows[key] && key < recent && rows[key][6] !== "") return;  // older days stay as they were (once they have batch columns)
     var d = days[key];
     var list = Object.keys(d.by).sort(function (x, y) { return d.by[y] - d.by[x] || (x < y ? -1 : 1); })
       .map(function (k) { return k + " " + d.by[k]; }).join(", ");
     var paid = spend.error ? (rows[key] ? rows[key][2] : "") : Math.round((spend.days[key] || 0) * 100) / 100;   // Meta unreachable: keep what was there
-    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, paid, list, d.insta]
+    var fromAds = d.n - d.insta;                                   // cost per lead: Instagram (organic) sign-ups left out
+    var cpl = spend.error ? (rows[key] ? rows[key][3] : "") : (fromAds > 0 && paid > 0 ? Math.round(paid / fromAds) : "");
+    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, paid, cpl, list, d.insta]
       .concat(DAILY_TABS.map(function (t) { return d.tabs[t] || 0; }));
   });
   var out = Object.keys(rows).sort().reverse().map(function (k) { return rows[k]; });
   if (!out.length) return;
   sh.getRange(2, 1, out.length, HEAD.length).setValues(out);
   sh.getRange(2, 1, out.length, 1).setNumberFormat("dd-MMM-yyyy");
-  if (!spend.error) sh.getRange(2, 3, out.length, 1).setNumberFormat(spend.currency === "INR" ? "₹#,##0" : "#,##0.00");
+  if (!spend.error) sh.getRange(2, 3, out.length, 2).setNumberFormat(spend.currency === "INR" ? "₹#,##0" : "#,##0.00");
   var extra = sh.getLastRow() - 1 - out.length;
   if (extra > 0) sh.getRange(out.length + 2, 1, extra, HEAD.length).clearContent();
 }
