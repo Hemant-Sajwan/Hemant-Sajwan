@@ -42,6 +42,7 @@ function mk(name){const sh={name,grid:[],cf:[],val:{},
  deleteRow(r){this.grid.splice(r-1,1)},deleteRows(r,n){this.grid.splice(r-1,n)},
  insertRowBefore(r){this.grid.splice(r-1,0,[])},insertRowsAfter(){},
  moveRows(rg,dest){const r=rg.row;const x=this.grid.splice(r-1,1)[0];this.grid.splice((dest>r?dest-1:dest)-1,0,x)},
+ insertColumnAfter(c){this.grid.forEach(row=>{while(row.length<c)row.push("");row.splice(c,0,"")})},
  moveColumns(rng,dest){const c=rng.col-1;this.grid.forEach(row=>{while(row.length<=c)row.push('');const v=row.splice(c,1)[0];row.splice(dest-1>c?dest-2:dest-1,0,v)})},
  setFrozenRows(){},setColumnWidths(){},getConditionalFormatRules(){return this.cf},setConditionalFormatRules(x){this.cf=x},
  getRange(r,c,nr,nc){const s=this;if(typeof r==='string'){return {row:+r.split(':')[0]}}nr=nr||1;nc=nc||1;
