@@ -1518,7 +1518,9 @@ function monthlyReport() {
  * The "Daily leads" tab: one row per day (India time, newest on top): total leads, leads per country, and the
  * Instagram (organic) sign-ups from the /we page, which are not in the per-country list, then the leads of each
  * batch tab (DAILY_TABS; Instagram sign-ups count in weekend-sat-sun).
- * E.g. 17-Dec-2026 | 16 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
+ * Next to the total: that day's Meta ad spend (whole ad account, read-only token; days as Meta counts them, in the ad
+ * account's time zone; today's figure grows during the day).
+ * E.g. 17-Dec-2026 | 16 | ₹4,250 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
  * Counted like the monthly report: each email once a day, unfinished payments left out. Updated every 15 minutes;
  * days older than 30 days are kept as they are (so deleting old rows from a batch tab doesn't change them).
  */
@@ -1551,12 +1553,19 @@ function updateDailyLeads() {
     });
   });
 
-  var HEAD = ["Date", "Total leads", "Leads per country", "Instagram (organic)"].concat(DAILY_TABS);
+  var HEAD = ["Date", "Total leads", "Meta ad spend", "Leads per country", "Instagram (organic)"].concat(DAILY_TABS);
   var sh = ss.getSheetByName("Daily leads");
   if (!sh) {
     sh = ss.insertSheet("Daily leads");
     sh.setFrozenRows(1);
+  } else if (String(sh.getRange(1, 3).getValue()) === "Leads per country") {
+    sh.insertColumnAfter(2);                                       // the tab from before "Meta ad spend": make room, old rows move with it
   }
+  var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
+  var spend = metaDailySpend(recent, Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"));   // { "2026-12-17": 1234.5 } or { error }
+  if (!spend.error) Object.keys(spend.days).forEach(function (key) {          // a day with spend but no leads still gets a row
+    if (spend.days[key] > 0 && !days[key]) days[key] = { seen: {}, n: 0, by: {}, insta: 0, tabs: {} };
+  });
   sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]);
   sh.getRange(1, 1, 1, HEAD.length).setFontWeight("bold").setBackground("#004AAD").setFontColor("#ffffff");
   var rows = {};                                                   // what the tab shows now, by day
@@ -1564,21 +1573,45 @@ function updateDailyLeads() {
     var d = r[0] instanceof Date ? r[0] : toDate(r[0]);
     if (d) rows[Utilities.formatDate(d, tz, "yyyy-MM-dd")] = r;
   });
-  var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
   Object.keys(days).forEach(function (key) {
-    if (rows[key] && key < recent && rows[key][4] !== "") return;  // older days stay as they were (once they have batch columns)
+    if (rows[key] && key < recent && rows[key][5] !== "") return;  // older days stay as they were (once they have batch columns)
     var d = days[key];
     var list = Object.keys(d.by).sort(function (x, y) { return d.by[y] - d.by[x] || (x < y ? -1 : 1); })
       .map(function (k) { return k + " " + d.by[k]; }).join(", ");
-    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, list, d.insta]
+    var paid = spend.error ? (rows[key] ? rows[key][2] : "") : Math.round((spend.days[key] || 0) * 100) / 100;   // Meta unreachable: keep what was there
+    rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, paid, list, d.insta]
       .concat(DAILY_TABS.map(function (t) { return d.tabs[t] || 0; }));
   });
   var out = Object.keys(rows).sort().reverse().map(function (k) { return rows[k]; });
   if (!out.length) return;
   sh.getRange(2, 1, out.length, HEAD.length).setValues(out);
   sh.getRange(2, 1, out.length, 1).setNumberFormat("dd-MMM-yyyy");
+  if (!spend.error) sh.getRange(2, 3, out.length, 1).setNumberFormat(spend.currency === "INR" ? "₹#,##0" : "#,##0.00");
   var extra = sh.getLastRow() - 1 - out.length;
   if (extra > 0) sh.getRange(out.length + 2, 1, extra, HEAD.length).clearContent();
+}
+
+/** Meta ad spend per day for the dates (inclusive): { days: { "2026-12-17": 1234.5 }, currency } or { error }. */
+function metaDailySpend(since, until) {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty("META_ADS_TOKEN"), acct = String(props.getProperty("META_AD_ACCOUNT_ID") || "").replace(/\D/g, "");
+  if (!token || !acct) return { error: "Meta ad account not connected yet" };
+  try {
+    var url = "https://graph.facebook.com/v21.0/act_" + acct + "/insights?fields=spend,account_currency&level=account&time_increment=1&limit=100" +
+      "&time_range=" + encodeURIComponent(JSON.stringify({ since: since, until: until })) + "&access_token=" + encodeURIComponent(token);
+    var out = { days: {}, currency: "INR" };
+    for (var page = 0; url && page < 5; page++) {
+      var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      var body = JSON.parse(res.getContentText() || "{}");
+      if (res.getResponseCode() !== 200) return { error: (body.error && body.error.message) || "Meta returned " + res.getResponseCode() };
+      (body.data || []).forEach(function (r) {
+        if (r.date_start) out.days[r.date_start] = (out.days[r.date_start] || 0) + (+r.spend || 0);
+        if (r.account_currency) out.currency = r.account_currency;
+      });
+      url = body.paging && body.paging.next;
+    }
+    return out;
+  } catch (err) { return { error: String(err) }; }
 }
 
 /** Total Meta ad spend for the dates (inclusive), read with a read-only token. */
