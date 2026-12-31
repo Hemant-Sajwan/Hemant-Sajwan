@@ -64,7 +64,7 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
 - **Tabs:** `Settings` (one row per batch: dates text, time text, Day 1/Day 2 start, Day 1 join link, Day 2 join link
   (Day 2 emails 12–15 and W3–W4; empty = Day 1 link), replay links; columns found **by heading**, so they can be moved),
   one tab per batch type (table above), `WhatsApp replies` (filled by Pabbly), `Monthly summary`, `Daily leads`
-  (`updateDailyLeads`, every 15 min: per IST day, newest on top: total, Meta ad spend that day, cost per lead (spend ÷ leads minus Instagram) (whole account, `time_increment=1`, last 30 days; days with spend but no leads get a row; Meta down = old figures kept), leads per country, Instagram (organic) counted
+  (`updateDailyLeads`, every 15 min: per IST day, newest on top: total, Meta ad spend that day, cost per lead (spend ÷ leads minus Instagram) (whole account, `time_increment=1`, last 30 days, Meta asked at most hourly (`DAILY_SPEND_AT`); days with spend but no leads get a row; Meta down = old figures kept), leads per country, Instagram (organic) counted
   separately, then leads per batch tab (`DAILY_TABS`; Instagram counts in weekend); each email once a day, Payment pending left out; days older than 30 days are never rewritten).
   Tabs are found by **name** (order doesn't matter; don't rename). `ensureFiveBatches` (runs once, property
   `FIVE_BATCHES_READY`) renamed `morning-bootcamp`/`evening-bootcamp`, created the new tabs and first Settings rows.
@@ -107,6 +107,9 @@ Three script files (Hemant pastes them; Apps Script file names in brackets):
   matched to the newest "Payment pending" row (≤14 days) by email, then last 10 phone digits; that row becomes PAID
   in its chosen batch. No match → booked into the next evening batch (Mon–Tue or Wed–Thu) and Hemant gets an email.
   Pending rows get no emails and aren't counted. Duplicate payment IDs ignored. Pabbly auto-retries failed tasks.
+- **Run order** (`runEmailSchedule`): weekly switch, then **emails first**, then the tidying-up jobs (ad spend, SendMails,
+  yellow rows, Daily leads, Lead type), each only while the 4.5-min budget lasts (rest next run). A summary email is
+  only sent if someone was sent to or failed (no "0 people" notices).
 - **Locks:** the email run holds the script lock (can be minutes); row writes use the **user lock** so registrations,
   payments and moves never wait on it.
 - **Meta ad spend:** read-only system-user token (app "Bootcamp sheet", `ads_read`) saved via **Bootcamp → Connect

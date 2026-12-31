@@ -159,12 +159,7 @@ function runEmailSchedule() {
   var budget = function () { return Date.now() - started < 4.5 * 60 * 1000; };   // Google allows 6 min per run
   try {
     addNextBatches();
-    try { refreshAdSpend(); } catch (err) { console.error(err); }       // ad spend of switched batches (hourly until final)
-    try { exportFinishedBatches(budget); } catch (err) { console.error(err); }   // to SendMails, a day after the last email
-    try { refreshYellowRows(); } catch (err) { console.error(err); }   // backup for the instant update when you tick a box
-    try { updateDailyLeads(); } catch (err) { console.error(err); }    // the "Daily leads" tab
-    try { refreshLeadTypes(); } catch (err) { console.error(err); }    // Hot / Warm / Cold / Bought
-    var now = new Date();
+    var now = new Date();                                // emails first; the tidying-up jobs run after them (below)
     readBatches().forEach(function (b) {
       if (outOfTime) return;
       // ---- batch-wide emails ----
@@ -208,6 +203,16 @@ function runEmailSchedule() {
         if (res.stoppedEarly) outOfTime = true;
         if (res.failed.length) sendSummary(b, e, res);                        // only tell you when something failed
       });
+    });
+    // ---- tidying-up jobs, after the emails so they can never hold them up; whatever doesn't fit runs next time ----
+    [function () { refreshAdSpend(); },                  // ad spend of switched batches (hourly until final)
+     function () { exportFinishedBatches(budget); },     // to SendMails, a day after the last email
+     function () { refreshYellowRows(); },               // backup for the instant update when you tick a box
+     function () { updateDailyLeads(); },                // the "Daily leads" tab
+     function () { refreshLeadTypes(); }                 // Hot / Warm / Cold / Bought
+    ].forEach(function (job) {
+      if (!budget()) { outOfTime = true; return; }
+      try { job(); } catch (err) { console.error(err); }
     });
   } catch (err) {
     var failed = true;
@@ -415,6 +420,7 @@ function removeSentCopies(subject, since, people) {
 }
 
 function sendSummary(b, e, res) {
+  if (!res.sent.length && !res.failed.length && res.stoppedEarly) return;   // ran out of time before anyone: nothing to report yet
   var lines = [label(e) + ": " + e.subject, "Batch: " + b.key + " (" + b.dates + ")", ""];
   lines.push("Sent to " + res.sent.length + (res.sent.length ? ":" : "."));
   res.sent.forEach(function (r) { lines.push("  ✓ " + r.name + " <" + r.email + ">"); });
@@ -1519,7 +1525,7 @@ function monthlyReport() {
  * Instagram (organic) sign-ups from the /we page, which are not in the per-country list, then the leads of each
  * batch tab (DAILY_TABS; Instagram sign-ups count in weekend-sat-sun).
  * Next to the total: that day's Meta ad spend (whole ad account, read-only token; days as Meta counts them, in the ad
- * account's time zone; today's figure grows during the day), and the cost per lead (spend ÷ leads that day,
+ * account's time zone; today's figure grows during the day; Meta is asked once an hour), and the cost per lead (spend ÷ leads that day,
  * Instagram (organic) sign-ups left out; empty when there were no such leads).
  * E.g. 17-Dec-2026 | 16 | ₹4,250 | ₹327 | India 8, New Zealand 2, Singapore 1, Australia 1, UAE 1 | 3 | 4 | 2 | 3 | 4 | 3
  * Counted like the monthly report: each email once a day, unfinished payments left out. Updated every 15 minutes;
@@ -1565,7 +1571,10 @@ function updateDailyLeads() {
     sh.insertColumnAfter(3);                                       // the tab from before "Cost per lead"
   }
   var recent = Utilities.formatDate(new Date(Date.now() - 30 * 864e5), tz, "yyyy-MM-dd");
-  var spend = metaDailySpend(recent, Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"));   // { "2026-12-17": 1234.5 } or { error }
+  var props = PropertiesService.getScriptProperties(), last = +props.getProperty("DAILY_SPEND_AT") || 0;
+  var spend = Date.now() - last < 55 * 60e3 ? { error: "read less than an hour ago" }   // Meta is asked once an hour
+    : metaDailySpend(recent, Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"));        // { days: { "2026-12-17": 1234.5 } } or { error }
+  if (!spend.error) props.setProperty("DAILY_SPEND_AT", String(Date.now()));
   if (!spend.error) Object.keys(spend.days).forEach(function (key) {          // a day with spend but no leads still gets a row
     if (spend.days[key] > 0 && !days[key]) days[key] = { seen: {}, n: 0, by: {}, insta: 0, tabs: {} };
   });
@@ -1583,7 +1592,7 @@ function updateDailyLeads() {
       .map(function (k) { return k + " " + d.by[k]; }).join(", ");
     var paid = spend.error ? (rows[key] ? rows[key][2] : "") : Math.round((spend.days[key] || 0) * 100) / 100;   // Meta unreachable: keep what was there
     var fromAds = d.n - d.insta;                                   // cost per lead: Instagram (organic) sign-ups left out
-    var cpl = spend.error ? (rows[key] ? rows[key][3] : "") : (fromAds > 0 && paid > 0 ? Math.round(paid / fromAds) : "");
+    var cpl = fromAds > 0 && +paid > 0 ? Math.round(paid / fromAds) : "";
     rows[key] = [Utilities.parseDate(key + " 00:00", tz, "yyyy-MM-dd HH:mm"), d.n, paid, cpl, list, d.insta]
       .concat(DAILY_TABS.map(function (t) { return d.tabs[t] || 0; }));
   });
